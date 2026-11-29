@@ -35,6 +35,15 @@ describe('HomePage', () => {
     expect(screen.getByTestId('map')).toHaveTextContent('2 areas')
   })
 
+  it('names the mapped areas from the API, so new areas need no code change', async () => {
+    mockFetch((url) => url.endsWith('/coverage-areas/')
+      ? { body: [...AREAS, { ...AREAS[0], id: 'a3', slug: 'juja', name: 'Juja', city: 'Juja' }] }
+      : healthy(url))
+    renderRoute('/')
+    expect(await screen.findByText('Nairobi CBD · Westlands · Juja')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /juja/i })).toBeInTheDocument()
+  })
+
   it('shows an error when the API is down', async () => {
     mockFetch(() => ({ status: 503, body: { status: 'degraded', database: 'unavailable', postgis: 'unknown' } }))
     renderRoute('/')

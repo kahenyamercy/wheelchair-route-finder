@@ -1,7 +1,7 @@
 # Wheelchair Accessibility and Route Finder — Nairobi
 
 A mobile-first web app that helps wheelchair users check building accessibility and plan
-wheelchair-compatible routes in Nairobi CBD and Westlands.
+wheelchair-compatible routes in Nairobi CBD, Westlands and Juja.
 
 - **Frontend:** React + TypeScript + Vite + Tailwind + Leaflet (`frontend/`)
 - **Backend:** Django + DRF + GeoDjango + JWT (`backend/`)

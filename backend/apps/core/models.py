@@ -16,7 +16,7 @@ class TimeStampedModel(models.Model):
 
 class CoverageArea(TimeStampedModel):
     """
-    A geographical area the system officially supports (e.g. Nairobi CBD, Westlands).
+    A geographical area the system officially supports (e.g. Nairobi CBD, Westlands, Juja).
 
     New neighbourhoods or towns are added as rows, not code. The OSM importer and the
     routing service both use these boundaries.

@@ -51,7 +51,7 @@ export function HomePage() {
       {/* ------------------------------------------------------------ Panel */}
       <section aria-labelledby="home-title" className="order-2 flex flex-col gap-6 px-4 pb-6 pt-6 lg:order-1 lg:overflow-y-auto lg:border-r lg:border-neutral-200 lg:px-8 lg:pt-10">
         <div>
-          <p className="eyebrow">Nairobi CBD · Westlands</p>
+          <p className="eyebrow">{areas.data?.length ? areas.data.map((a) => a.name).join(' · ') : 'Nairobi metro'}</p>
           <h1 id="home-title" className="mt-3 text-[34px] lg:text-[44px]">Know the way before you go.</h1>
           <p className="mt-3 text-lg leading-relaxed text-neutral-700">
             Check how accessible a building is, then plan a wheelchair route around known barriers.
@@ -74,7 +74,7 @@ export function HomePage() {
             />
           </div>
           <p id="building-search-help" className="mt-2 text-sm text-neutral-600">
-            Building search opens once Nairobi buildings are imported from OpenStreetMap (next phase).
+            Building search opens once buildings are imported from OpenStreetMap (next phase).
           </p>
         </div>
 

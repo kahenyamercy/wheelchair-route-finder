@@ -19,7 +19,7 @@ export function Brand() {
       <span className="flex flex-col leading-none">
         <span className="font-serif text-xl text-ink">Route Finder</span>
         <span className="mt-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-600">
-          Wheelchair access · Nairobi
+          Wheelchair access · Nairobi metro
         </span>
       </span>
     </Link>

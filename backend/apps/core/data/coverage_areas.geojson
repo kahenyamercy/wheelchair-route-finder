@@ -1,6 +1,6 @@
 {
   "type": "FeatureCollection",
-  "_note": "APPROXIMATE study-area boundaries drawn for this project around Nairobi CBD (Uhuru Highway / Haile Selassie Avenue / Nairobi River) and central Westlands. They are not official administrative boundaries. Replace with official ward or county boundaries if you obtain them; edit in Django admin or this file and re-run load_coverage_areas.",
+  "_note": "APPROXIMATE study-area boundaries drawn for this project around Nairobi CBD (Uhuru Highway / Haile Selassie Avenue / Nairobi River), central Westlands, and Juja town centre with the JKUAT main campus. They are not official administrative boundaries. Replace with official ward or county boundaries if you obtain them; edit in Django admin or this file and re-run load_coverage_areas.",
   "features": [
     {
       "type": "Feature",
@@ -13,11 +13,38 @@
       },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[
-          [36.8160, -1.2785], [36.8290, -1.2790], [36.8330, -1.2850],
-          [36.8300, -1.2915], [36.8210, -1.2925], [36.8150, -1.2860],
-          [36.8160, -1.2785]
-        ]]
+        "coordinates": [
+          [
+            [
+              36.816,
+              -1.2785
+            ],
+            [
+              36.829,
+              -1.279
+            ],
+            [
+              36.833,
+              -1.285
+            ],
+            [
+              36.83,
+              -1.2915
+            ],
+            [
+              36.821,
+              -1.2925
+            ],
+            [
+              36.815,
+              -1.286
+            ],
+            [
+              36.816,
+              -1.2785
+            ]
+          ]
+        ]
       }
     },
     {
@@ -31,11 +58,83 @@
       },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[
-          [36.7960, -1.2560], [36.8150, -1.2580], [36.8190, -1.2680],
-          [36.8120, -1.2760], [36.7980, -1.2730], [36.7930, -1.2640],
-          [36.7960, -1.2560]
-        ]]
+        "coordinates": [
+          [
+            [
+              36.796,
+              -1.256
+            ],
+            [
+              36.815,
+              -1.258
+            ],
+            [
+              36.819,
+              -1.268
+            ],
+            [
+              36.812,
+              -1.276
+            ],
+            [
+              36.798,
+              -1.273
+            ],
+            [
+              36.793,
+              -1.264
+            ],
+            [
+              36.796,
+              -1.256
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "slug": "juja",
+        "name": "Juja",
+        "city": "Kiambu County",
+        "display_order": 3,
+        "boundary_source": "Approximate project study area (hand-drawn around Juja town centre and the JKUAT main campus, Kiambu County). Not an official boundary."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              37.0,
+              -1.09
+            ],
+            [
+              37.018,
+              -1.088
+            ],
+            [
+              37.03,
+              -1.096
+            ],
+            [
+              37.029,
+              -1.109
+            ],
+            [
+              37.015,
+              -1.113
+            ],
+            [
+              37.001,
+              -1.106
+            ],
+            [
+              37.0,
+              -1.09
+            ]
+          ]
+        ]
       }
     }
   ]

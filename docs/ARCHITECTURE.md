@@ -1,6 +1,6 @@
 # Architecture — Wheelchair Accessibility and Route Finder
 
-Scope: Nairobi CBD and Westlands (expandable through `CoverageArea` records, not code changes).
+Scope: Nairobi CBD, Westlands and Juja (Kiambu County). More areas are added as `CoverageArea` records, not code changes.
 
 ## 1. Three tiers
 

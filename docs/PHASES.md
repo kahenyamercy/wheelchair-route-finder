@@ -27,6 +27,10 @@ critical integration test.
 - **ORS free-tier limits** (daily quota, 300 km max for wheelchair with restrictions,
   avoid-polygon size limits) — handled with clear errors and caching where allowed.
 - **Overpass usage policy** — imports are manual/admin-triggered, rate-limited, and cached.
+- **Juja is outside Nairobi County** (Kiambu County, about 30 km up Thika Road). It shows the
+  design extends beyond Nairobi. Expect thinner OSM data there than in the CBD, which is
+  itself a useful comparison for the evaluation. Keep its area to the town centre and JKUAT
+  main campus; the whole constituency (342 km²) would be too broad.
 - **Coverage area outlines are approximate** project study boundaries until official ward
   boundaries are supplied.
 - **GDAL version**: the workspace has GDAL 3.8 (Django warns `gis.W001`); the production

@@ -11,6 +11,7 @@ pytestmark = pytest.mark.django_db
 # Known reference points (approximate)
 KICC = (-1.2884, 36.8233)          # Kenyatta International Convention Centre, CBD
 SARIT = (-1.2614, 36.8023)         # Sarit Centre, Westlands
+JUJA = (-1.1015, 37.0132)          # Juja town centre
 KAREN = (-1.3197, 36.7073)         # Karen — outside the study area
 MOMBASA = (-4.0435, 39.6682)       # Kenya, far away
 
@@ -31,7 +32,7 @@ def test_health_reports_database_failure_without_leaking_details(api):
 
 def test_coverage_areas_loaded_and_valid(coverage_areas):
     areas = CoverageArea.objects.all()
-    assert {a.slug for a in areas} == {"nairobi-cbd", "westlands"}
+    assert {a.slug for a in areas} == {"nairobi-cbd", "westlands", "juja"}
     for area in areas:
         assert area.boundary.valid
         assert area.boundary.srid == 4326
@@ -40,7 +41,7 @@ def test_coverage_areas_loaded_and_valid(coverage_areas):
 def test_load_coverage_areas_is_idempotent(coverage_areas):
     from django.core.management import call_command
     call_command("load_coverage_areas", verbosity=0)
-    assert CoverageArea.objects.count() == 2
+    assert CoverageArea.objects.count() == 3
 
 
 def test_spatial_contains_query(coverage_areas):
@@ -53,12 +54,12 @@ def test_coverage_list_returns_geojson(api, coverage_areas):
     res = api.get("/api/coverage-areas/")
     assert res.status_code == 200
     body = res.json()
-    assert [a["slug"] for a in body] == ["nairobi-cbd", "westlands"]
+    assert [a["slug"] for a in body] == ["nairobi-cbd", "westlands", "juja"]
     assert body[0]["boundary"]["type"] == "MultiPolygon"
     assert "Not an official boundary" in body[0]["boundary_source"]
 
 
-@pytest.mark.parametrize("point,slug", [(KICC, "nairobi-cbd"), (SARIT, "westlands")])
+@pytest.mark.parametrize("point,slug", [(KICC, "nairobi-cbd"), (SARIT, "westlands"), (JUJA, "juja")])
 def test_coverage_check_inside(api, coverage_areas, point, slug):
     res = api.get("/api/coverage-areas/check/", {"lat": point[0], "lng": point[1]})
     assert res.status_code == 200
@@ -90,3 +91,18 @@ def test_coverage_check_rejects_invalid_coordinates(api, coverage_areas, params)
 
 def test_api_schema_available(api):
     assert api.get("/api/schema/").status_code == 200
+
+
+def test_coverage_areas_do_not_overlap(coverage_areas):
+    areas = list(CoverageArea.objects.all())
+    for i, a in enumerate(areas):
+        for b in areas[i + 1:]:
+            assert not a.boundary.intersects(b.boundary), f"{a.slug} overlaps {b.slug}"
+
+
+def test_thika_road_between_nairobi_and_juja_is_outside(api, coverage_areas):
+    # Ruiru (about halfway along Thika Road) is in neither area; the nearest is Juja.
+    res = api.get("/api/coverage-areas/check/", {"lat": -1.1478, "lng": 36.9606})
+    body = res.json()
+    assert body["inside"] is False
+    assert body["nearest_area"]["slug"] == "juja"

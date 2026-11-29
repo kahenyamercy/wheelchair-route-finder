@@ -4,7 +4,7 @@ import { Circle, CircleMarker, GeoJSON, MapContainer, TileLayer, Tooltip, useMap
 import type { GeoFix } from '../../lib/geolocation'
 import type { CoverageArea } from '../../lib/queries'
 
-/** Initial view: between Westlands and the CBD. */
+/** Initial view: between Westlands and the CBD (Juja is one tap away in the area list). */
 export const NAIROBI_CENTER: [number, number] = [-1.2775, 36.8155]
 
 export interface MapFocus {
@@ -37,9 +37,9 @@ export function NairobiMap({ areas, focus, userFix }: Props) {
       center={NAIROBI_CENTER}
       zoom={typeof window !== 'undefined' && window.innerWidth < 768 ? 13 : 14}
       minZoom={11}
-      maxBounds={[[-1.50, 36.60], [-1.10, 37.10]]}
+      maxBounds={[[-1.50, 36.60], [-0.95, 37.20]]}  // Nairobi to Juja/Thika
       className="h-full w-full"
-      aria-label="Map of Nairobi CBD and Westlands"
+      aria-label="Map of the mapped areas: Nairobi CBD, Westlands and Juja"
     >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
