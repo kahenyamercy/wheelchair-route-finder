@@ -1,0 +1,20 @@
+# Local PostGIS for development. Matches DATABASE_URL in backend/.env.example.
+# Supabase is used in production; locally this avoids needing internet for the DB.
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: wrf
+      POSTGRES_USER: wrf
+      POSTGRES_PASSWORD: wrf_local_dev   # local-only throwaway password
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wrf -d wrf"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:

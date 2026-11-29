@@ -1,0 +1,108 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { AREAS, mockFetch, renderRoute } from '../test/utils'
+
+// Leaflet needs real layout; the map itself is covered by browser checks. Here we
+// record what the page passes to it.
+const mapProps: { areas?: unknown[]; userFix?: unknown }[] = []
+vi.mock('../components/map/NairobiMap', () => ({
+  NairobiMap: (props: { areas: unknown[]; userFix?: unknown }) => {
+    mapProps.push(props)
+    return <div data-testid="map">{props.areas.length} areas</div>
+  },
+  boundsOf: () => [[0, 0], [1, 1]],
+}))
+
+function mockGeolocation(impl: (ok: PositionCallback, fail: PositionErrorCallback) => void) {
+  vi.stubGlobal('navigator', { ...navigator, onLine: true, geolocation: { getCurrentPosition: impl } })
+}
+
+const healthy = (url: string) => {
+  if (url.endsWith('/health/')) return { body: { status: 'ok', database: 'ok', postgis: 'ok' } }
+  if (url.endsWith('/coverage-areas/')) return { body: AREAS }
+  return undefined
+}
+
+describe('HomePage', () => {
+  it('loads coverage areas from the API and shows service status', async () => {
+    mockFetch(healthy)
+    renderRoute('/')
+    expect(screen.getByRole('heading', { level: 1, name: /know the way/i })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /nairobi cbd/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /westlands/i })).toBeInTheDocument()
+    expect(await screen.findByText('Service online')).toBeInTheDocument()
+    expect(screen.getByTestId('map')).toHaveTextContent('2 areas')
+  })
+
+  it('shows an error when the API is down', async () => {
+    mockFetch(() => ({ status: 503, body: { status: 'degraded', database: 'unavailable', postgis: 'unknown' } }))
+    renderRoute('/')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not be loaded/i)
+    expect(await screen.findByText('Service unavailable')).toBeInTheDocument()
+  })
+
+  it('search is clearly disabled until buildings are imported', () => {
+    mockFetch(healthy)
+    renderRoute('/')
+    const input = screen.getByLabelText('Search buildings')
+    expect(input).toBeDisabled()
+    expect(input).toHaveAccessibleDescription(/next phase/i)
+  })
+
+  it('locates the user and confirms they are inside a mapped area', async () => {
+    const fetchFn = mockFetch((url) => {
+      if (url.includes('/coverage-areas/check/')) {
+        return { body: { inside: true, area: { slug: 'westlands', name: 'Westlands' }, nearest_area: null, distance_m: null } }
+      }
+      return healthy(url)
+    })
+    mockGeolocation((ok) => ok({ coords: { latitude: -1.2614, longitude: 36.8023, accuracy: 20 } } as GeolocationPosition))
+    renderRoute('/')
+    await userEvent.click(screen.getByRole('button', { name: /use my location/i }))
+    expect(await screen.findByText(/inside westlands/i)).toBeInTheDocument()
+    expect(fetchFn.mock.calls.some(([u]) => String(u).includes('lat=-1.261400&lng=36.802300'))).toBe(true)
+    await waitFor(() => expect(mapProps.at(-1)?.userFix).toMatchObject({ lat: -1.2614 }))
+  })
+
+  it('warns with the distance when outside the mapped area', async () => {
+    mockFetch((url) => url.includes('/check/')
+      ? { body: { inside: false, area: null, nearest_area: { slug: 'westlands', name: 'Westlands' }, distance_m: 10234 } }
+      : healthy(url))
+    mockGeolocation((ok) => ok({ coords: { latitude: -1.3197, longitude: 36.7073, accuracy: 30 } } as GeolocationPosition))
+    renderRoute('/')
+    await userEvent.click(screen.getByRole('button', { name: /use my location/i }))
+    expect(await screen.findByText(/about 10\.2 km from westlands/i)).toBeInTheDocument()
+  })
+
+  it('explains a denied location permission', async () => {
+    mockFetch(healthy)
+    mockGeolocation((_ok, fail) => fail({ code: 1, message: 'denied' } as GeolocationPositionError))
+    renderRoute('/')
+    await userEvent.click(screen.getByRole('button', { name: /use my location/i }))
+    expect(await screen.findByText(/permission was declined/i)).toBeInTheDocument()
+  })
+})
+
+describe('navigation', () => {
+  it('has a skip link and labelled main navigation', () => {
+    mockFetch(healthy)
+    renderRoute('/')
+    expect(screen.getByRole('link', { name: /skip to main content/i })).toHaveAttribute('href', '#main')
+    const navs = screen.getAllByRole('navigation', { name: 'Main' })
+    expect(within(navs[0]).getByRole('link', { name: /route/i })).toHaveAttribute('href', '/route')
+  })
+
+  it('shows an honest planned page for features not built yet', () => {
+    mockFetch(healthy)
+    renderRoute('/route')
+    expect(screen.getByRole('heading', { level: 1, name: /plan a wheelchair route/i })).toBeInTheDocument()
+    expect(screen.getByText(/planned · phase 4/i)).toBeInTheDocument()
+  })
+
+  it('renders a not-found page for unknown URLs', () => {
+    mockFetch(healthy)
+    renderRoute('/nope')
+    expect(screen.getByRole('heading', { name: /does not exist/i })).toBeInTheDocument()
+  })
+})

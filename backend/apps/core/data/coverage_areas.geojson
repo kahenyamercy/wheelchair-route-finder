@@ -1,0 +1,42 @@
+{
+  "type": "FeatureCollection",
+  "_note": "APPROXIMATE study-area boundaries drawn for this project around Nairobi CBD (Uhuru Highway / Haile Selassie Avenue / Nairobi River) and central Westlands. They are not official administrative boundaries. Replace with official ward or county boundaries if you obtain them; edit in Django admin or this file and re-run load_coverage_areas.",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "slug": "nairobi-cbd",
+        "name": "Nairobi CBD",
+        "city": "Nairobi",
+        "display_order": 1,
+        "boundary_source": "Approximate project study area (hand-drawn around Uhuru Hwy, Haile Selassie Ave, Nairobi River). Not an official boundary."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [36.8160, -1.2785], [36.8290, -1.2790], [36.8330, -1.2850],
+          [36.8300, -1.2915], [36.8210, -1.2925], [36.8150, -1.2860],
+          [36.8160, -1.2785]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "slug": "westlands",
+        "name": "Westlands",
+        "city": "Nairobi",
+        "display_order": 2,
+        "boundary_source": "Approximate project study area (hand-drawn around central Westlands). Not an official boundary."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [36.7960, -1.2560], [36.8150, -1.2580], [36.8190, -1.2680],
+          [36.8120, -1.2760], [36.7980, -1.2730], [36.7930, -1.2640],
+          [36.7960, -1.2560]
+        ]]
+      }
+    }
+  ]
+}

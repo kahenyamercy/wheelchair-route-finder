@@ -1,0 +1,108 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+/*
+ * Design tokens — taken from the selected design system (colors_and_type.css):
+ * purple brand surface, orange reserved for primary actions and focus, eastern blue for
+ * information and routes, Georgia (regular weight) headings, DM Sans body, 4px grid,
+ * soft radii, borders over shadows, restrained 200ms motion.
+ */
+@theme {
+  --font-serif: Georgia, "Times New Roman", Times, serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --color-brand-50: #f1f1f8;
+  --color-brand-100: #e3e4f0;
+  --color-brand-200: #c7c9e2;
+  --color-brand-300: #a4a7d0;
+  --color-brand-400: #8b8fc4;
+  --color-brand-500: #7478b7;
+  --color-brand-600: #5e62a0;
+  --color-brand-700: #4a4e84;
+  --color-brand-800: #383b66;
+  --color-brand-900: #25274a;
+
+  --color-accent-50: #fff1e8;
+  --color-accent-100: #ffd9c2;
+  --color-accent-500: #fc4e00;
+  --color-accent-600: #d44100;
+  --color-accent-700: #a83400;
+
+  --color-info-50: #e6f7f9;
+  --color-info-100: #c2eaef;
+  --color-info-500: #28adba;
+  --color-info-600: #1f8d98;
+  --color-info-700: #186c74;
+  --color-info-800: #114e54;
+
+  --color-earth-50: #f5efe8;
+  --color-earth-500: #513013;
+
+  --color-ink: #020202;
+  --color-success: #2f8a5c;
+  --color-success-soft: #e3f3ea;
+  --color-danger: #c0392b;
+  --color-danger-soft: #fbeae7;
+
+  --radius-card: 12px;
+  --shadow-float: 0 12px 32px rgba(37, 39, 74, 0.12), 0 4px 8px rgba(2, 2, 2, 0.04);
+  --ease-calm: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    @apply bg-white font-sans text-ink antialiased;
+    line-height: 1.55;
+  }
+  h1, h2, h3, h4 {
+    @apply font-serif font-normal tracking-[-0.01em] text-ink;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  /* High-visibility focus ring: 2px orange, 2px offset. */
+  :focus-visible {
+    outline: 2px solid var(--color-accent-500);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+  }
+}
+
+/* Tailwind v4: custom utilities so they can be composed with @apply. */
+@utility eyebrow {
+  @apply text-xs font-semibold uppercase tracking-[0.12em] text-accent-700;
+}
+@utility btn {
+  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-5 text-base font-medium
+    transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-40;
+}
+@utility btn-primary {
+  @apply btn bg-accent-500 text-white hover:bg-accent-600;
+}
+@utility btn-secondary {
+  @apply btn border-[1.5px] border-brand-500 bg-white text-brand-700 hover:bg-brand-50;
+}
+@utility card {
+  @apply rounded-[var(--radius-card)] border border-neutral-200 bg-white;
+}
+@utility sr-only-focusable {
+  &:not(:focus) { @apply sr-only; }
+}
+
+/* Leaflet controls sized for touch. */
+.leaflet-control-zoom a { width: 44px !important; height: 44px !important; line-height: 44px !important; }
+.leaflet-container { font-family: var(--font-sans); }
+.leaflet-tooltip.area-label {
+  background: var(--color-brand-700);
+  color: white;
+  border: 0;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  box-shadow: none;
+}
+.leaflet-tooltip.area-label::before { display: none; }
