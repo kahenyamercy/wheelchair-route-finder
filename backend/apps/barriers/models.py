@@ -89,6 +89,9 @@ class BarrierReport(TimeStampedModel):
                                      related_name="moderated_reports")
     moderated_at = models.DateTimeField(null=True, blank=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
+    possible_duplicate_of = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="possible_duplicates",
+        help_text="An earlier report of the same kind very close by, flagged for the moderator.")
 
     objects = BarrierQuerySet.as_manager()
 

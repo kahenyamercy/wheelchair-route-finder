@@ -1,4 +1,4 @@
-import { ArrowLeft, DoorOpen, ExternalLink, Globe, Info, MapPin, Navigation, Phone } from 'lucide-react'
+import { ArrowLeft, DoorOpen, ExternalLink, Flag, Globe, Info, MapPin, Navigation, Phone } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ValueBadge, VerificationBadge } from '../components/AccessBadges'
@@ -80,6 +80,10 @@ export function BuildingPage() {
       >
         <Navigation className="size-5" aria-hidden="true" />
         Navigate here{selected && b.entrances.length > 1 ? ` (${selected.name})` : ''}
+      </Link>
+      <Link to={`/report?at=${(selected?.location ?? b.location).lat},${(selected?.location ?? b.location).lng}`}
+        className="btn-secondary mt-3 w-full sm:ml-3 sm:w-auto">
+        <Flag className="size-5" aria-hidden="true" /> Report a barrier here
       </Link>
 
       {b.description && <p className="mt-5 text-lg leading-relaxed text-neutral-800">{b.description}</p>}

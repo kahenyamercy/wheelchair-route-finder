@@ -1,6 +1,7 @@
-import { Compass, Flag, Route, UserRound } from 'lucide-react'
+import { Compass, Flag, Route, ShieldCheck, UserRound } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
+import { isModerator, useAuth } from '../lib/auth'
 import { Brand } from './Brand'
 
 interface NavItem {
@@ -17,6 +18,8 @@ export const NAV_ITEMS: NavItem[] = [
 ]
 
 export function AppShell() {
+  const { user } = useAuth()
+  const desktopItems = isModerator(user) ? [...NAV_ITEMS.slice(0, 3), { to: '/moderation', label: 'Moderate', icon: ShieldCheck }, NAV_ITEMS[3]] : NAV_ITEMS
   return (
     <div className="flex min-h-dvh flex-col">
       <a href="#main" className="sr-only-focusable fixed left-3 top-3 z-[2000] rounded-lg bg-white px-4 py-3 shadow-[var(--shadow-float)]">
@@ -28,7 +31,7 @@ export function AppShell() {
           <Brand />
           <nav aria-label="Main" className="hidden md:block">
             <ul className="flex items-center gap-1">
-              {NAV_ITEMS.map((item) => (
+              {desktopItems.map((item) => (
                 <li key={item.to}>
                   <NavLink
                     to={item.to}
@@ -40,7 +43,7 @@ export function AppShell() {
                     }
                   >
                     <item.icon className="size-[18px]" aria-hidden />
-                    {item.label}
+                    {item.to === '/account' && user ? (user.display_name || 'Account') : item.label}
                   </NavLink>
                 </li>
               ))}

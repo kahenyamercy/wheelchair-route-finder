@@ -8,9 +8,9 @@ wheelchair-compatible routes in Nairobi CBD, Westlands and Juja.
 - **Database:** PostgreSQL + PostGIS (Supabase in production, Docker locally)
 
 Docs: [Architecture](docs/ARCHITECTURE.md) · [Database design](docs/DATABASE.md) ·
-[Phase plan](docs/PHASES.md) · [Phase 1 report](docs/PHASE-1-REPORT.md) · [Phase 2 report](docs/PHASE-2-REPORT.md) · [Phase 3 report](docs/PHASE-3-REPORT.md) · [Phase 4 report](docs/PHASE-4-REPORT.md) · [Navigation update](docs/NAVIGATION-REPORT.md)
+[Phase plan](docs/PHASES.md) · [Phase 1 report](docs/PHASE-1-REPORT.md) · [Phase 2 report](docs/PHASE-2-REPORT.md) · [Phase 3 report](docs/PHASE-3-REPORT.md) · [Phase 4 report](docs/PHASE-4-REPORT.md) · [Navigation update](docs/NAVIGATION-REPORT.md) · [Phase 5 report](docs/PHASE-5-REPORT.md)
 
-**Current status: Phase 4 (wheelchair routing) complete.** See the phase plan for what comes next.
+**Current status: Phase 5 (barrier reporting, moderation, accounts) complete.** See the phase plan for what comes next.
 
 ---
 
@@ -106,8 +106,8 @@ and add that origin to `CORS_ALLOWED_ORIGINS` in `backend/.env`. (Browsers only 
 ### 4. Tests
 
 ```bash
-cd backend && pytest            # 164 tests, needs the database running
-cd frontend && npm test         # 47 tests
+cd backend && pytest            # 188 tests, needs the database running
+cd frontend && npm test         # 56 tests
 cd frontend && npm run build    # type-check + production build
 ```
 
@@ -151,6 +151,28 @@ Nothing secret ever goes in `frontend/.env*`: every `VITE_*` value is visible in
 
 Route records are deleted after 30 days. Run `python manage.py purge_route_requests` daily
 (a cron job on Render in production).
+
+## Photo storage (Supabase)
+
+Without Supabase settings, report photos are kept privately in `backend/private_media/`
+(ignored by git). That's fine for local testing. For production:
+
+1. Create a project at <https://supabase.com> (choose a region near Kenya, e.g. Europe or Africa if offered).
+2. **Storage → New bucket** → name `barrier-media`, leave **Public bucket OFF** (photos stay private).
+3. **Project Settings → API Keys → Secret keys** → copy the secret key (`sb_secret_…`).
+   Do not use the publishable key, and never put the secret key in `frontend/`.
+4. **Project Settings → Data API** → copy the Project URL (`https://<ref>.supabase.co`).
+5. In `backend/.env`:
+   ```
+   SUPABASE_URL=https://<ref>.supabase.co
+   SUPABASE_SECRET_KEY=sb_secret_...
+   SUPABASE_STORAGE_BUCKET=barrier-media
+   ```
+6. Restart the backend and submit a report with a photo; it should appear in the bucket under `reports/`.
+
+## Making someone a moderator
+
+In the Django admin (`/django-admin/` → Users), open the user and set **Role** to *Moderator*.
 
 ## Refreshing OpenStreetMap data
 

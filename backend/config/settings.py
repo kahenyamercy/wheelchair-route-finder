@@ -188,6 +188,14 @@ OVERPASS_URL = env("OVERPASS_URL", default="https://overpass-api.de/api/interpre
 EXTERNAL_HTTP_TIMEOUT = env.float("EXTERNAL_HTTP_TIMEOUT", default=15.0)
 ROUTE_RETENTION_DAYS = env("ROUTE_RETENTION_DAYS")
 MAX_UPLOAD_MB = env("MAX_UPLOAD_MB")
+MAX_PHOTOS_PER_REPORT = 3
+
+# Photos: Supabase Storage in production (server-side secret key only), private folder locally.
+SUPABASE_URL = env("SUPABASE_URL", default="")
+SUPABASE_SECRET_KEY = env("SUPABASE_SECRET_KEY", default="") or env("SUPABASE_SERVICE_ROLE_KEY", default="")
+SUPABASE_STORAGE_BUCKET = env("SUPABASE_STORAGE_BUCKET", default="barrier-media")
+PRIVATE_MEDIA_ROOT = Path(env("PRIVATE_MEDIA_ROOT", default=str(BASE_DIR / "private_media")))
+MEDIA_LINK_SECONDS = 600  # signed photo links expire after 10 minutes
 
 # ---------------------------------------------------------------- Logging
 LOGGING = {

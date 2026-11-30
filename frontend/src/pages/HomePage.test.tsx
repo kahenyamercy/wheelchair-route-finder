@@ -127,11 +127,11 @@ describe('navigation', () => {
     expect(within(navs[0]).getByRole('link', { name: /route/i })).toHaveAttribute('href', '/route')
   })
 
-  it('shows an honest planned page for features not built yet', () => {
+  it('asks visitors to sign in before reporting', async () => {
     mockFetch(healthy)
     renderRoute('/report')
-    expect(screen.getByRole('heading', { level: 1, name: /report a barrier/i })).toBeInTheDocument()
-    expect(screen.getByText(/planned · phase 5/i)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Please sign in' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login?next=%2Freport')
   })
 
   it('renders a not-found page for unknown URLs', () => {
