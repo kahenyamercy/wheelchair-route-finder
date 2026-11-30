@@ -329,3 +329,13 @@ def test_preferences_require_login_and_validate(api, user):
     assert ok.status_code == 200 and ok.json()["wheelchair_type"] == "powered"
     bad = api.put("/api/preferences/", {**ok.json(), "maximum_incline": "8"}, format="json")
     assert bad.status_code == 400
+
+
+def test_default_provider_address_is_current(settings):
+    # api.openrouteservice.org was shut off on 28 Sep 2026.
+    from django.conf import settings as s
+    assert "api.openrouteservice.org" not in s.ORS_BASE_URL
+    session = mock.Mock()
+    session.post.return_value = mock.Mock(status_code=200, json=lambda: {"features": [ors_feature()]})
+    ORSClient(api_key="k", base_url="https://api.heigit.org/openrouteservice/", session=session).directions("wheelchair", {})
+    assert session.post.call_args.args[0] == "https://api.heigit.org/openrouteservice/v2/directions/wheelchair/geojson"

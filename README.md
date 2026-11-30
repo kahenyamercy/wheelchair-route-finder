@@ -106,7 +106,7 @@ and add that origin to `CORS_ALLOWED_ORIGINS` in `backend/.env`. (Browsers only 
 ### 4. Tests
 
 ```bash
-cd backend && pytest            # 160 tests, needs the database running
+cd backend && pytest            # 161 tests, needs the database running
 cd frontend && npm test         # 36 tests
 cd frontend && npm run build    # type-check + production build
 ```
@@ -142,7 +142,12 @@ Nothing secret ever goes in `frontend/.env*`: every `VITE_*` value is visible in
    ```
    ORS_API_KEY=your-key-here
    ```
-3. Restart `python manage.py runserver`. Without a key the route planner says routing isn't set up.
+3. Make sure `backend/.env` uses the current service address (the old
+   `api.openrouteservice.org` was shut down on 28 September 2026):
+   ```
+   ORS_BASE_URL=https://api.heigit.org/openrouteservice
+   ```
+4. Restart `python manage.py runserver`. Without a key the route planner says routing isn't set up.
 
 Route records are deleted after 30 days. Run `python manage.py purge_route_requests` daily
 (a cron job on Render in production).
