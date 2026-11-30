@@ -39,3 +39,20 @@ export const AREAS = [
     boundary: { type: 'MultiPolygon', coordinates: [[[[36.796, -1.256], [36.815, -1.258], [36.812, -1.276], [36.796, -1.256]]]] },
   },
 ]
+
+export function feature(type: string, label: string, value: string, extra: Record<string, unknown> = {}) {
+  return {
+    id: `f-${type}-${Math.random()}`, feature_type: type, label, value_state: value,
+    value_label: { yes: 'Yes', no: 'No', limited: 'Partly', unknown: 'Not recorded yet' }[value],
+    numeric_value: null, unit: '', text_value: '', verification_status: value === 'unknown' ? 'unknown' : 'unverified',
+    source: value === 'unknown' ? 'osm' : 'osm', source_label: 'OpenStreetMap', last_verified_at: null,
+    reverify_by: null, updated_at: '2026-11-20T10:00:00Z', evidence_count: 0, ...extra,
+  }
+}
+
+export const SUMMARY = {
+  id: 'b1', name: 'Test General Hospital', category: 'hospital', category_label: 'Hospital or clinic',
+  address: '12 Test Road', location: { lat: -1.288, lng: 36.823 }, coverage_area: { slug: 'nairobi-cbd', name: 'Nairobi CBD' },
+  source: 'osm', distance_m: null,
+  access: { step_free_entrance: { value: 'yes', verification: 'verified' }, counts: { yes: 2, no: 1, limited: 0, unknown: 8 }, verified_count: 1 },
+}

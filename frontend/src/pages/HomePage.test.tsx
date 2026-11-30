@@ -5,9 +5,9 @@ import { AREAS, mockFetch, renderRoute } from '../test/utils'
 
 // Leaflet needs real layout; the map itself is covered by browser checks. Here we
 // record what the page passes to it.
-const mapProps: { areas?: unknown[]; userFix?: unknown }[] = []
+const mapProps: { areas?: unknown[]; userFix?: unknown; category?: string }[] = []
 vi.mock('../components/map/NairobiMap', () => ({
-  NairobiMap: (props: { areas: unknown[]; userFix?: unknown }) => {
+  NairobiMap: (props: { areas: unknown[]; userFix?: unknown; category?: string }) => {
     mapProps.push(props)
     return <div data-testid="map">{props.areas.length} areas</div>
   },
@@ -51,12 +51,37 @@ describe('HomePage', () => {
     expect(await screen.findByText('Service unavailable')).toBeInTheDocument()
   })
 
-  it('search is clearly disabled until buildings are imported', () => {
+  it('search box sends the user to the results page', async () => {
+    mockFetch((url) => url.includes('/buildings/?')
+      ? { body: { count: 0, next: null, previous: null, results: [] } }
+      : healthy(url))
+    renderRoute('/')
+    await userEvent.type(screen.getByLabelText('Search buildings'), 'clinic')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(await screen.findByRole('heading', { level: 1, name: /search buildings/i })).toBeInTheDocument()
+    expect(screen.getByLabelText('Building name or street')).toHaveValue('clinic')
+  })
+
+  it('offers category filters from the API and a list view', async () => {
+    mockFetch((url) => url.endsWith('/buildings/categories/')
+      ? { body: [{ value: 'hospital', label: 'Hospital or clinic', count: 4 }, { value: 'hotel', label: 'Hotel', count: 0 }] }
+      : healthy(url))
+    renderRoute('/')
+    const chip = await screen.findByRole('button', { name: 'Hospital or clinic' })
+    expect(screen.queryByRole('button', { name: 'Hotel' })).not.toBeInTheDocument() // empty categories hidden
+    await userEvent.click(chip)
+    expect(chip).toHaveAttribute('aria-pressed', 'true')
+    expect(mapProps.at(-1)).toMatchObject({ category: 'hospital' })
+    expect(screen.getByRole('link', { name: /see these as a list/i })).toHaveAttribute('href', '/search?category=hospital')
+  })
+
+  it('shows a text map key for marker symbols', () => {
     mockFetch(healthy)
     renderRoute('/')
-    const input = screen.getByLabelText('Search buildings')
-    expect(input).toBeDisabled()
-    expect(input).toHaveAccessibleDescription(/next phase/i)
+    const key = screen.getByRole('list', { name: 'Map key' })
+    for (const label of ['Step-free entrance', 'Partly step-free', 'Not step-free', 'Not recorded yet']) {
+      expect(within(key).getByText(label)).toBeInTheDocument()
+    }
   })
 
   it('locates the user and confirms they are inside a mapped area', async () => {

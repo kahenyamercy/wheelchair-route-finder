@@ -1,0 +1,125 @@
+"""
+Minimal, polite Overpass API client.
+
+Follows the public instance's usage guidance: a project-specific User-Agent, one query at
+a time (no parallel requests), POST requests, and backing off when the server answers
+429 (rate limited) or 503/504 (busy). Imports are run manually, never on page load.
+"""
+
+import logging
+import time
+from dataclasses import dataclass
+
+import requests
+from django.conf import settings
+
+logger = logging.getLogger(__name__)
+
+USER_AGENT = "WheelchairRouteFinder-Nairobi/0.3 (university project; OSM import tool)"
+RETRY_STATUSES = {429, 502, 503, 504}
+
+
+class OverpassError(Exception):
+    """Overpass could not answer usefully. The message is safe to show to an admin."""
+
+
+@dataclass
+class OverpassResult:
+    elements: list[dict]
+    osm_base_timestamp: str | None
+
+
+class OverpassClient:
+    def __init__(self, url: str | None = None, timeout: float | None = None, max_retries: int = 3,
+                 backoff_seconds: float = 10.0, session: requests.Session | None = None, sleep=time.sleep):
+        self.url = url or settings.OVERPASS_URL
+        # Overpass queries declare [timeout:90]; give the HTTP call a little longer.
+        self.timeout = timeout or max(settings.EXTERNAL_HTTP_TIMEOUT, 120.0)
+        self.max_retries = max_retries
+        self.backoff_seconds = backoff_seconds
+        self.session = session or requests.Session()
+        self.session.headers.update({"User-Agent": USER_AGENT})
+        self._sleep = sleep
+
+    def query(self, ql: str) -> OverpassResult:
+        last_problem = "unknown error"
+        for attempt in range(1, self.max_retries + 1):
+            try:
+                resp = self.session.post(self.url, data={"data": ql}, timeout=self.timeout)
+            except requests.Timeout:
+                last_problem = "the request timed out"
+            except requests.RequestException as exc:
+                last_problem = f"network error ({exc.__class__.__name__})"
+            else:
+                if resp.status_code == 200:
+                    return self._parse(resp)
+                if resp.status_code not in RETRY_STATUSES:
+                    raise OverpassError(f"Overpass rejected the query (HTTP {resp.status_code}).")
+                last_problem = f"HTTP {resp.status_code}"
+                retry_after = resp.headers.get("Retry-After")
+                if retry_after and retry_after.isdigit():
+                    wait = min(int(retry_after), 120)
+                else:
+                    wait = self.backoff_seconds * attempt
+                if attempt < self.max_retries:
+                    logger.warning("Overpass %s, retrying in %ss (attempt %s)", last_problem, wait, attempt)
+                    self._sleep(wait)
+                continue
+            if attempt < self.max_retries:
+                self._sleep(self.backoff_seconds * attempt)
+        raise OverpassError(f"Overpass did not respond after {self.max_retries} attempts: {last_problem}.")
+
+    @staticmethod
+    def _parse(resp) -> OverpassResult:
+        try:
+            body = resp.json()
+        except ValueError as exc:
+            raise OverpassError("Overpass returned something that is not JSON.") from exc
+        if not isinstance(body, dict) or not isinstance(body.get("elements"), list):
+            raise OverpassError("Overpass response had no 'elements' list.")
+        # Overpass reports query timeouts / memory errors inside a 200 response.
+        remark = body.get("remark") or ""
+        if "runtime error" in remark.lower():
+            raise OverpassError(f"Overpass reported a runtime error: {remark[:200]}")
+        return OverpassResult(elements=body["elements"], osm_base_timestamp=body.get("osm3s", {}).get(
+            "timestamp_osm_base"))
+
+
+def poly_filter(multipolygon) -> str:
+    """Overpass (poly:"lat lon lat lon ...") filter from the first ring of a coverage area."""
+    ring = multipolygon[0].exterior_ring.coords
+    return " ".join(f"{lat:.6f} {lng:.6f}" for lng, lat in ring)
+
+
+def places_query(poly: str) -> str:
+    """Named public-facing places. `out geom` gives building outlines; nodes come as points."""
+    p = f'(poly:"{poly}")'
+    return f"""[out:json][timeout:90];
+(
+  nwr["amenity"~"^(hospital|clinic|doctors|university|college|school|bank|place_of_worship|library|townhall|courthouse|police|post_office|marketplace|bus_station|pharmacy|community_centre|arts_centre|theatre|cinema)$"]["name"]{p};
+  nwr["shop"~"^(mall|department_store|supermarket)$"]["name"]{p};
+  nwr["office"="government"]["name"]{p};
+  nwr["government"]["name"]{p};
+  nwr["tourism"~"^(hotel|museum)$"]["name"]{p};
+  nwr["railway"="station"]["name"]{p};
+  nwr["public_transport"="station"]["name"]{p};
+  way["building"]["name"]{p};
+);
+out geom;"""
+
+
+def entrances_query(poly: str) -> str:
+    return f"""[out:json][timeout:60];
+node["entrance"](poly:"{poly}");
+out;"""
+
+
+def pedestrian_query(poly: str) -> str:
+    p = f'(poly:"{poly}")'
+    return f"""[out:json][timeout:90];
+(
+  way["highway"~"^(footway|pedestrian|steps)$"]{p};
+  node["highway"="crossing"]{p};
+  node["kerb"]{p};
+);
+out geom;"""

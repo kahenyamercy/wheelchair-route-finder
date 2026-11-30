@@ -2,15 +2,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { ApiError } from './lib/api'
+import { BuildingPage } from './pages/BuildingPage'
 import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PlannedPage } from './pages/PlannedPage'
+import { SearchPage } from './pages/SearchPage'
 
 export const routes: RouteObject[] = [
   {
     element: <AppShell />,
     children: [
       { path: '/', element: <HomePage /> },
+      { path: '/search', element: <SearchPage /> },
+      { path: '/buildings/:id', element: <BuildingPage /> },
       {
         path: '/route',
         element: (

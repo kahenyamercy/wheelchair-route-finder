@@ -1,0 +1,181 @@
+import { ArrowLeft, DoorOpen, ExternalLink, Globe, Info, MapPin, Phone } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { ValueBadge, VerificationBadge } from '../components/AccessBadges'
+import { BuildingMiniMap } from '../components/map/BuildingMiniMap'
+import { ApiError } from '../lib/api'
+import { formatDate, useBuilding, type Feature } from '../lib/buildings'
+
+function FeatureRow({ f }: { f: Feature }) {
+  const updated = formatDate(f.last_verified_at) ?? formatDate(f.updated_at)
+  const showValueLabel = f.numeric_value != null && f.unit
+  return (
+    <li className="flex flex-col gap-2 py-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0">
+        <p className="font-medium text-ink">{f.label}</p>
+        {f.text_value && <p className="mt-0.5 text-sm text-neutral-700">{f.text_value}</p>}
+        <p className="mt-1 text-xs text-neutral-600">
+          {f.value_state === 'unknown' ? 'No information yet' : `Source: ${f.source_label}`}
+          {f.value_state !== 'unknown' && updated && ` · ${f.verification_status === 'verified' ? 'Checked' : 'Updated'} ${updated}`}
+          {f.reverify_by && ` · Re-check by ${formatDate(f.reverify_by)}`}
+        </p>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-3 sm:flex-col sm:items-end sm:gap-1.5">
+        <ValueBadge value={f.value_state} label={showValueLabel ? f.value_label : undefined} />
+        {f.value_state !== 'unknown' && <VerificationBadge status={f.verification_status} />}
+      </div>
+    </li>
+  )
+}
+
+export function BuildingPage() {
+  const { id } = useParams()
+  const { data: b, isPending, isError, error, refetch } = useBuilding(id)
+  const [entranceId, setEntranceId] = useState<string | null>(null)
+
+  if (isPending) {
+    return <p className="mx-auto w-full max-w-3xl px-4 py-10 text-neutral-700" role="status">Loading building…</p>
+  }
+  if (isError || !b) {
+    const notFound = error instanceof ApiError && error.status === 404
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 py-10">
+        <h1 className="text-3xl">{notFound ? 'Building not found' : 'Could not load this building'}</h1>
+        <p className="mt-3 text-neutral-700">
+          {notFound ? 'It may have been removed or archived.' : error instanceof ApiError ? error.message : ''}
+        </p>
+        <div className="mt-6 flex gap-3">
+          {!notFound && <button type="button" onClick={() => refetch()} className="btn-primary">Try again</button>}
+          <Link to="/search" className="btn-secondary">Back to search</Link>
+        </div>
+      </div>
+    )
+  }
+
+  const selected = b.entrances.find((e) => e.id === entranceId) ?? b.entrances.find((e) => e.is_main) ?? b.entrances[0]
+  const isDemo = b.source === 'demo'
+
+  return (
+    <article className="mx-auto w-full max-w-3xl px-4 py-6 lg:py-10" aria-labelledby="building-title">
+      <Link to="/search" className="inline-flex min-h-11 items-center gap-2 text-[15px] font-medium text-brand-700 hover:text-accent-600">
+        <ArrowLeft className="size-4" aria-hidden="true" /> Search
+      </Link>
+
+      <p className="eyebrow mt-4">{b.category_label}</p>
+      <h1 id="building-title" className="mt-2 text-[32px] lg:text-[42px]">{b.name}</h1>
+      <p className="mt-2 flex items-start gap-1.5 text-neutral-700">
+        <MapPin className="mt-1 size-4 shrink-0" aria-hidden="true" />
+        {[b.address, b.coverage_area?.name].filter(Boolean).join(' · ') || 'Address not recorded'}
+      </p>
+
+      <p className={`mt-5 flex gap-2 rounded-lg p-4 text-[15px] ${isDemo ? 'bg-accent-50 text-accent-700' : 'bg-info-50 text-info-800'}`}>
+        <Info className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+        {b.data_notice}
+      </p>
+
+      {b.description && <p className="mt-5 text-lg leading-relaxed text-neutral-800">{b.description}</p>}
+
+      {(b.website || b.phone) && (
+        <ul className="mt-5 flex flex-wrap gap-3">
+          {b.website && (
+            <li>
+              <a href={b.website} target="_blank" rel="noopener noreferrer" className="btn-secondary">
+                <Globe className="size-5" aria-hidden="true" /> Website <span className="sr-only">(opens in a new tab)</span>
+              </a>
+            </li>
+          )}
+          {b.phone && (
+            <li>
+              <a href={`tel:${b.phone.replace(/\s+/g, '')}`} className="btn-secondary">
+                <Phone className="size-5" aria-hidden="true" /> {b.phone}
+              </a>
+            </li>
+          )}
+        </ul>
+      )}
+
+      <div className="mt-6 h-56 overflow-hidden rounded-[var(--radius-card)] border border-neutral-200">
+        <BuildingMiniMap building={b} selectedEntranceId={selected?.id} />
+      </div>
+
+      <section aria-labelledby="whole-title" className="mt-8">
+        <h2 id="whole-title" className="text-2xl">Accessibility</h2>
+        <p className="mt-1 text-[15px] text-neutral-600">
+          Each detail has its own status. “Not recorded yet” means nobody has added this information — it does not mean “no”.
+        </p>
+        <div className="card mt-4 px-5">
+          <h3 className="pt-4 text-lg">Whole building</h3>
+          <ul className="divide-y divide-neutral-200">
+            {b.features.map((f) => <FeatureRow key={f.id} f={f} />)}
+          </ul>
+          {b.features.length === 0 && <p className="py-4 text-neutral-700">No accessibility details recorded yet.</p>}
+        </div>
+      </section>
+
+      <section aria-labelledby="entrances-title" className="mt-8">
+        <h2 id="entrances-title" className="text-2xl">Entrances</h2>
+        {b.entrances.length === 0 ? (
+          <p className="mt-2 text-neutral-700">No entrances recorded yet.</p>
+        ) : (
+          <>
+            {b.entrances.length > 1 && (
+              <fieldset className="mt-3">
+                <legend className="mb-2 text-sm font-semibold text-neutral-800">Choose an entrance</legend>
+                <div className="flex flex-wrap gap-2">
+                  {b.entrances.map((e) => (
+                    <label
+                      key={e.id}
+                      className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-4 text-[15px] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent-500 ${
+                        e.id === selected?.id ? 'border-brand-600 bg-brand-50 font-semibold text-brand-800' : 'border-neutral-300 bg-white'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="entrance"
+                        value={e.id}
+                        checked={e.id === selected?.id}
+                        onChange={() => setEntranceId(e.id)}
+                        className="sr-only"
+                      />
+                      <DoorOpen className="size-4" aria-hidden="true" />
+                      {e.name}
+                      {e.is_main && <span className="text-xs font-semibold uppercase tracking-wide text-neutral-600">(main)</span>}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            {selected && (
+              <div className="card mt-4 px-5">
+                <h3 className="pt-4 text-lg">{selected.name}</h3>
+                <ul className="divide-y divide-neutral-200">
+                  {selected.features.map((f) => <FeatureRow key={f.id} f={f} />)}
+                </ul>
+                {selected.features.length === 0 && (
+                  <p className="py-4 text-neutral-700">No details recorded for this entrance yet.</p>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      <footer className="mt-10 border-t border-neutral-200 pt-4 text-sm text-neutral-600">
+        {b.osm ? (
+          <p>
+            Base data from{' '}
+            <a href={b.osm.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-700 underline">
+              OpenStreetMap <ExternalLink className="size-3.5" aria-hidden="true" /><span className="sr-only">(opens in a new tab)</span>
+            </a>
+            . {b.osm.attribution}
+          </p>
+        ) : isDemo ? (
+          <p>Demonstration data created for testing. Not from a real survey or map.</p>
+        ) : (
+          <p>Added by this app’s administrators.</p>
+        )}
+        <p className="mt-1">Last updated {formatDate(b.updated_at)}.</p>
+      </footer>
+    </article>
+  )
+}

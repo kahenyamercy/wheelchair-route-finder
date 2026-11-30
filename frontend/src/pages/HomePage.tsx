@@ -1,7 +1,10 @@
-import { Crosshair, LoaderCircle, MapPinned, Search, TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
+import { Crosshair, List, LoaderCircle, MapPinned, Search, TriangleAlert, ZoomIn } from 'lucide-react'
+import { useCallback, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { ApiStatus } from '../components/ApiStatus'
+import { MARKER_STYLE, type MarkerStatus } from '../components/map/BuildingMarkers'
 import { NairobiMap, boundsOf, type MapFocus } from '../components/map/NairobiMap'
+import { useCategories, type TriState } from '../lib/buildings'
 import { ApiError } from '../lib/api'
 import { GeoError, getCurrentPosition, type GeoFix } from '../lib/geolocation'
 import { checkCoverage, useCoverageAreas } from '../lib/queries'
@@ -21,6 +24,19 @@ export function HomePage() {
   const [focus, setFocus] = useState<MapFocus>()
   const [userFix, setUserFix] = useState<GeoFix | null>(null)
   const [locate, setLocate] = useState<LocateState>({ kind: 'idle' })
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('')
+  const [markerStatus, setMarkerStatus] = useState<MarkerStatus | null>(null)
+  const onMarkerStatus = useCallback((s: MarkerStatus) => setMarkerStatus(s), [])
+  const navigate = useNavigate()
+  const categories = useCategories()
+  const topCategories = (categories.data ?? []).filter((c) => c.count > 0).sort((a, b) => b.count - a.count).slice(0, 6)
+
+  function handleSearch(e: FormEvent) {
+    e.preventDefault()
+    const q = query.trim()
+    navigate(q ? `/search?q=${encodeURIComponent(q)}` : '/search')
+  }
 
   async function handleLocate() {
     setLocate({ kind: 'locating' })
@@ -47,9 +63,9 @@ export function HomePage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col lg:grid lg:h-[calc(100dvh-4rem)] lg:grid-cols-[420px_1fr]">
+    <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col lg:grid lg:h-[calc(100dvh-4rem)] lg:flex-none lg:grid-cols-[420px_1fr] lg:grid-rows-[minmax(0,1fr)]">
       {/* ------------------------------------------------------------ Panel */}
-      <section aria-labelledby="home-title" className="order-2 flex flex-col gap-6 px-4 pb-6 pt-6 lg:order-1 lg:overflow-y-auto lg:border-r lg:border-neutral-200 lg:px-8 lg:pt-10">
+      <section aria-labelledby="home-title" className="order-2 flex flex-col gap-6 px-4 pb-6 pt-6 lg:order-1 lg:min-h-0 lg:overflow-y-auto lg:border-r lg:border-neutral-200 lg:px-8 lg:pt-10">
         <div>
           <p className="eyebrow">{areas.data?.length ? areas.data.map((a) => a.name).join(' · ') : 'Nairobi metro'}</p>
           <h1 id="home-title" className="mt-3 text-[34px] lg:text-[44px]">Know the way before you go.</h1>
@@ -58,25 +74,49 @@ export function HomePage() {
           </p>
         </div>
 
-        <div>
+        <form role="search" onSubmit={handleSearch}>
           <label htmlFor="building-search" className="mb-2 block text-sm font-semibold text-neutral-800">
             Search buildings
           </label>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-neutral-500" aria-hidden="true" />
-            <input
-              id="building-search"
-              type="search"
-              disabled
-              aria-describedby="building-search-help"
-              placeholder="e.g. KICC, Sarit Centre"
-              className="h-14 w-full rounded-lg border border-neutral-300 bg-neutral-50 pl-12 pr-4 text-base placeholder:text-neutral-500 disabled:cursor-not-allowed"
-            />
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-neutral-500" aria-hidden="true" />
+              <input
+                id="building-search"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="e.g. hospital, bank, Moi Avenue"
+                className="h-14 w-full rounded-lg border border-neutral-300 bg-white pl-12 pr-4 text-base placeholder:text-neutral-500 focus:border-brand-500"
+              />
+            </div>
+            <button type="submit" className="btn-primary">Search</button>
           </div>
-          <p id="building-search-help" className="mt-2 text-sm text-neutral-600">
-            Building search opens once buildings are imported from OpenStreetMap (next phase).
-          </p>
-        </div>
+        </form>
+
+        {topCategories.length > 0 && (
+          <div>
+            <p id="cat-label" className="mb-2 text-sm font-semibold text-neutral-800">Show on map</p>
+            <div role="group" aria-labelledby="cat-label" className="flex flex-wrap gap-2">
+              {[{ value: '', label: 'All places' }, ...topCategories].map((c) => (
+                <button
+                  key={c.value || 'all'}
+                  type="button"
+                  aria-pressed={category === c.value}
+                  onClick={() => setCategory(c.value)}
+                  className={`min-h-11 rounded-full border px-4 text-[15px] transition-colors duration-200 ${
+                    category === c.value ? 'border-brand-600 bg-brand-600 text-white' : 'border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-100'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <Link to={category ? `/search?category=${category}` : '/search'} className="mt-3 inline-flex min-h-11 items-center gap-2 font-medium text-brand-700 underline">
+              <List className="size-4" aria-hidden="true" /> See these as a list
+            </Link>
+          </div>
+        )}
 
         <div>
           <button type="button" onClick={handleLocate} disabled={locate.kind === 'locating'} className="btn-secondary w-full">
@@ -148,7 +188,29 @@ export function HomePage() {
       {/* ------------------------------------------------------------ Map */}
       <section aria-label="Map" className="relative order-1 h-[48dvh] min-h-[320px] border-b border-neutral-200 lg:order-2 lg:h-auto lg:border-b-0">
         <div className="absolute inset-0">
-          <NairobiMap areas={areas.data ?? []} focus={focus} userFix={userFix} />
+          <NairobiMap areas={areas.data ?? []} focus={focus} userFix={userFix} category={category || undefined}
+            onMarkerStatus={onMarkerStatus} />
+        </div>
+        <div className="pointer-events-none absolute inset-x-3 bottom-7 z-[500] flex flex-col items-start gap-2 sm:inset-x-auto sm:right-3 sm:items-end">
+          <div aria-live="polite" className="pointer-events-auto rounded-lg bg-white/95 px-3 py-2 text-sm text-neutral-800 shadow-[var(--shadow-float)]">
+            {markerStatus?.zoomedOut ? (
+              <span className="inline-flex items-center gap-1.5"><ZoomIn className="size-4" aria-hidden="true" /> Zoom in to see buildings</span>
+            ) : markerStatus?.error ? (
+              'Buildings could not be loaded'
+            ) : markerStatus ? (
+              `${markerStatus.count} building${markerStatus.count === 1 ? '' : 's'} in view${markerStatus.truncated ? ' (showing the first 400 — zoom in for all)' : ''}`
+            ) : null}
+          </div>
+          <ul aria-label="Map key" className="pointer-events-auto flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-white/95 px-3 py-2 text-xs text-neutral-800 shadow-[var(--shadow-float)]">
+            {(Object.keys(MARKER_STYLE) as TriState[]).map((k) => (
+              <li key={k} className="flex items-center gap-1.5">
+                <span aria-hidden="true" className="flex size-5 items-center justify-center rounded-full text-[11px] font-bold text-white" style={{ background: MARKER_STYLE[k].bg }}>
+                  {MARKER_STYLE[k].glyph}
+                </span>
+                {MARKER_STYLE[k].label}
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
     </div>

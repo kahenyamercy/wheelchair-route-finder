@@ -8,9 +8,9 @@ wheelchair-compatible routes in Nairobi CBD, Westlands and Juja.
 - **Database:** PostgreSQL + PostGIS (Supabase in production, Docker locally)
 
 Docs: [Architecture](docs/ARCHITECTURE.md) · [Database design](docs/DATABASE.md) ·
-[Phase plan](docs/PHASES.md) · [Phase 1 report](docs/PHASE-1-REPORT.md) · [Phase 2 report](docs/PHASE-2-REPORT.md)
+[Phase plan](docs/PHASES.md) · [Phase 1 report](docs/PHASE-1-REPORT.md) · [Phase 2 report](docs/PHASE-2-REPORT.md) · [Phase 3 report](docs/PHASE-3-REPORT.md)
 
-**Current status: Phase 2 (data model) complete.** See the phase plan for what comes next.
+**Current status: Phase 3 (OpenStreetMap import, search, building profiles) complete.** See the phase plan for what comes next.
 
 ---
 
@@ -81,6 +81,7 @@ python -c "import secrets; print(secrets.token_urlsafe(50))"
 python manage.py migrate
 python manage.py load_coverage_areas
 python manage.py create_initial_admin   # prompts for email + password
+python manage.py import_osm --all       # real buildings from OpenStreetMap (needs internet, ~1–3 min)
 python manage.py seed_demo              # optional: clearly-labelled [DEMO] records
                                         # remove later with: seed_demo --remove
 python manage.py runserver
@@ -105,8 +106,8 @@ and add that origin to `CORS_ALLOWED_ORIGINS` in `backend/.env`. (Browsers only 
 ### 4. Tests
 
 ```bash
-cd backend && pytest            # 80 tests, needs the database running
-cd frontend && npm test         # 16 tests
+cd backend && pytest            # 129 tests, needs the database running
+cd frontend && npm test         # 29 tests
 cd frontend && npm run build    # type-check + production build
 ```
 
@@ -133,6 +134,15 @@ Nothing secret ever goes in `frontend/.env*`: every `VITE_*` value is visible in
 - **API → Render:** `render.yaml` blueprint, Docker runtime (`backend/Dockerfile`, includes GDAL).
 - **Web → Vercel:** root directory `frontend`, set `VITE_API_BASE_URL=https://<your-api>/api`.
 - **DB + photos → Supabase.**
+
+## Refreshing OpenStreetMap data
+
+```bash
+python manage.py import_osm --area nairobi-cbd   # or westlands, juja, or --all
+```
+
+Safe to re-run. Admin corrections and verified details are kept. Please don't run it more
+than about once a day: it uses a free, shared public server.
 
 ## Data and licensing
 

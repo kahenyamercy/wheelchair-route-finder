@@ -1,0 +1,280 @@
+"""
+Importer tests against fixed Overpass-style responses (no network).
+
+Coordinates sit inside the Nairobi CBD study area; names are made up for the tests.
+"""
+
+import copy
+from decimal import Decimal
+from unittest import mock
+
+import pytest
+import requests
+from django.core.management import CommandError, call_command
+from django.utils import timezone
+
+from apps.audit.models import AuditLog
+from apps.buildings.models import AccessibilityFeature, Building, BuildingEntrance, FeatureType
+from apps.core.choices import DataSource, TriState, VerificationStatus
+from apps.core.models import CoverageArea
+from apps.osm_import.models import OsmImportRun, PedestrianWay
+from apps.osm_import.overpass import OverpassClient, OverpassError, OverpassResult, poly_filter
+from apps.osm_import.service import run_import
+from apps.osm_import.transform import categorise, parse_width_cm, transform_place
+
+pytestmark = pytest.mark.django_db
+
+
+def square(lng, lat, d=0.0002):
+    pts = [(lng, lat), (lng + d, lat), (lng + d, lat + d), (lng, lat + d), (lng, lat)]
+    return [{"lon": x, "lat": y} for x, y in pts]
+
+
+PLACES = [
+    {"type": "way", "id": 1001, "geometry": square(36.8230, -1.2880),
+     "tags": {"building": "yes", "amenity": "hospital", "name": "Test General Hospital",
+              "wheelchair": "yes", "toilets:wheelchair": "no", "addr:street": "Test Road",
+              "addr:housenumber": "12", "website": "https://example.org", "phone": "+254 700 000000"}},
+    # Same place mapped again as a point inside the outline → must not create a duplicate.
+    {"type": "node", "id": 2001, "lat": -1.2879, "lon": 36.8231,
+     "tags": {"amenity": "hospital", "name": "Test General Hospital"}},
+    {"type": "node", "id": 2002, "lat": -1.2860, "lon": 36.8250,
+     "tags": {"amenity": "bank", "name": "Test Savings Bank", "wheelchair": "limited"}},
+    {"type": "node", "id": 2003, "lat": -1.2865, "lon": 36.8240, "tags": {"amenity": "bank"}},  # unnamed → skip
+    {"type": "relation", "id": 3001, "bounds": {"minlat": -1.2850, "minlon": 36.8200,
+                                                "maxlat": -1.2846, "maxlon": 36.8206},
+     "tags": {"amenity": "university", "name": "Test Institute of Technology"}},
+]
+ENTRANCES = [
+    # On the hospital outline's south edge.
+    {"type": "node", "id": 4001, "lat": -1.2880, "lon": 36.8231,
+     "tags": {"entrance": "main", "wheelchair": "yes", "width": "1.2", "door": "sliding", "automatic_door": "yes"}},
+    {"type": "node", "id": 4002, "lat": -1.2700, "lon": 36.8000, "tags": {"entrance": "yes"}},  # nowhere near
+]
+PATHS = [
+    {"type": "way", "id": 5001, "tags": {"highway": "footway", "surface": "paving_stones"},
+     "geometry": [{"lon": 36.8220, "lat": -1.2885}, {"lon": 36.8240, "lat": -1.2885}]},
+    {"type": "way", "id": 5002, "tags": {"highway": "steps"},
+     "geometry": [{"lon": 36.8225, "lat": -1.2870}, {"lon": 36.8226, "lat": -1.2871}]},
+    {"type": "node", "id": 5003, "lat": -1.2884, "lon": 36.8233, "tags": {"kerb": "raised"}},
+]
+
+
+class FakeClient:
+    """Answers the three importer queries from fixtures; records calls."""
+
+    def __init__(self, places=PLACES, entrances=ENTRANCES, paths=PATHS, fail_on=None):
+        self.data = {"places": places, "entrances": entrances, "paths": paths}
+        self.fail_on = fail_on
+        self.calls = []
+
+    def query(self, ql):
+        kind = "entrances" if 'node["entrance"]' in ql else "paths" if "footway" in ql else "places"
+        self.calls.append(kind)
+        if kind == self.fail_on:
+            raise OverpassError("Overpass did not respond after 3 attempts: HTTP 504.")
+        return OverpassResult(copy.deepcopy(self.data[kind]), "2026-11-30T05:00:00Z")
+
+    def _sleep(self, _):
+        pass
+
+
+@pytest.fixture
+def cbd(coverage_areas):
+    return CoverageArea.objects.get(slug="nairobi-cbd")
+
+
+# ------------------------------------------------------------------ transform
+@pytest.mark.parametrize("tags,expected", [
+    ({"amenity": "clinic"}, "hospital"), ({"amenity": "college"}, "university"),
+    ({"office": "government"}, "government"), ({"shop": "mall"}, "shopping"),
+    ({"public_transport": "station"}, "transport"), ({"tourism": "museum"}, "library"),
+    ({"building": "commercial"}, "office"), ({"building": "yes"}, "other")])
+def test_categorise(tags, expected):
+    assert categorise(tags) == expected
+
+
+@pytest.mark.parametrize("raw,cm", [("0.9", Decimal("90")), ("1,2", Decimal("120")), ("85 cm", Decimal("85")),
+                                    ("wide", None), ("15", None), ("", None)])
+def test_width_parsing(raw, cm):
+    assert parse_width_cm(raw) == cm
+
+
+def test_place_without_wheelchair_tags_gets_no_invented_features():
+    rec = transform_place({"type": "node", "id": 1, "lat": -1.28, "lon": 36.82, "tags": {"name": "X", "amenity": "bank"}})
+    assert rec.features == []
+
+
+# ------------------------------------------------------------------ import
+def test_import_creates_buildings_features_entrances_paths(cbd):
+    run = run_import(cbd, client=FakeClient())
+    assert run.status == "succeeded" and run.finished_at and run.osm_data_timestamp
+    assert sorted(Building.objects.values_list("name", flat=True)) == [
+        "Test General Hospital", "Test Institute of Technology", "Test Savings Bank"]
+    assert run.created_count == 3
+    assert run.skipped_count == 2  # unnamed bank + duplicate hospital node
+
+    hospital = Building.objects.get(osm_id=1001)
+    assert hospital.source == DataSource.OSM and hospital.footprint is not None
+    assert hospital.address == "12 Test Road" and hospital.category == "hospital"
+    assert hospital.coverage_area == cbd and hospital.last_import_run == run
+
+    feats = {f.feature_type: f for f in hospital.features.filter(entrance=None)}
+    assert len(feats) == len(FeatureType) - 1  # every type stored, 'other' excluded
+    assert feats["step_free_entrance"].value_state == TriState.YES
+    assert feats["accessible_toilet"].value_state == TriState.NO
+    assert feats["elevator"].value_state == TriState.UNKNOWN          # OSM silent → unknown, not "no"
+    assert feats["elevator"].verification_status == VerificationStatus.UNKNOWN
+    # OSM never makes anything verified; tag recorded as evidence.
+    assert not AccessibilityFeature.objects.filter(verification_status="verified").exists()
+    assert feats["step_free_entrance"].evidence.get().source_reference == "wheelchair=yes on way/1001"
+
+    entrance = BuildingEntrance.objects.get(osm_id=4001)
+    assert entrance.building == hospital and entrance.is_main
+    efeats = {f.feature_type: f for f in entrance.features.all()}
+    assert efeats["entrance_width"].numeric_value == Decimal("120") and efeats["entrance_width"].unit == "cm"
+    assert "sliding" in efeats["door_type"].text_value
+    assert not BuildingEntrance.objects.filter(osm_id=4002).exists()   # unmatched entrance not forced on a building
+
+    assert set(PedestrianWay.objects.values_list("kind", flat=True)) == {"footway", "steps", "kerb"}
+    assert AuditLog.objects.filter(action="osm.import", target_id=run.id).exists()
+
+
+def test_reimport_is_idempotent(cbd):
+    run_import(cbd, client=FakeClient())
+    counts = (Building.objects.count(), AccessibilityFeature.objects.count(), BuildingEntrance.objects.count(),
+              PedestrianWay.objects.count())
+    second = run_import(cbd, client=FakeClient())
+    assert (Building.objects.count(), AccessibilityFeature.objects.count(), BuildingEntrance.objects.count(),
+            PedestrianWay.objects.count()) == counts
+    assert second.created_count == 0
+
+
+def test_admin_corrections_and_verified_features_survive_refresh(cbd, moderator):
+    run_import(cbd, client=FakeClient())
+    hospital = Building.objects.get(osm_id=1001)
+    hospital.name = "Test General Hospital (Main Block)"
+    hospital.admin_locked_fields = ["name"]
+    hospital.save()
+    toilet = hospital.features.get(feature_type="accessible_toilet", entrance=None)
+    toilet.value_state, toilet.verification_status = TriState.YES, VerificationStatus.VERIFIED
+    toilet.source, toilet.last_verified_at = DataSource.ADMIN_SURVEY, timezone.now()
+    toilet.save()
+
+    changed = copy.deepcopy(PLACES)
+    changed[0]["tags"]["name"] = "Renamed In OSM"
+    changed[0]["tags"]["phone"] = "+254 711 111111"
+    run = run_import(cbd, client=FakeClient(places=changed))
+
+    hospital.refresh_from_db()
+    toilet.refresh_from_db()
+    assert hospital.name == "Test General Hospital (Main Block)"   # locked field kept
+    assert hospital.phone == "+254 711 111111"                        # unlocked field refreshed
+    assert toilet.value_state == TriState.YES and toilet.verification_status == "verified"
+    assert run.locked_count >= 2
+
+
+def test_removed_osm_tag_returns_feature_to_unknown(cbd):
+    run_import(cbd, client=FakeClient())
+    changed = copy.deepcopy(PLACES)
+    del changed[0]["tags"]["wheelchair"]
+    run_import(cbd, client=FakeClient(places=changed))
+    f = Building.objects.get(osm_id=1001).features.get(feature_type="step_free_entrance", entrance=None)
+    assert f.value_state == TriState.UNKNOWN
+
+
+def test_admin_created_building_is_linked_not_duplicated(cbd, make_building):
+    make_building(name="Test Savings  Bank", lat=-1.28603, lng=36.82502)  # ~5 m away, spacing differs
+    run_import(cbd, client=FakeClient())
+    banks = Building.objects.filter(name__icontains="savings")
+    assert banks.count() == 1 and banks.get().osm_id == 2002 and banks.get().source == DataSource.ADMIN
+
+
+def test_archived_buildings_stay_archived(cbd):
+    run_import(cbd, client=FakeClient())
+    Building.objects.filter(osm_id=2002).update(is_archived=True)
+    run_import(cbd, client=FakeClient())
+    assert Building.objects.get(osm_id=2002).is_archived
+
+
+def test_stale_pedestrian_ways_are_removed(cbd):
+    run_import(cbd, client=FakeClient())
+    run_import(cbd, client=FakeClient(paths=PATHS[:1]))
+    assert list(PedestrianWay.objects.values_list("osm_id", flat=True)) == [5001]
+
+
+def test_failed_fetch_changes_nothing_and_is_recorded(cbd):
+    with pytest.raises(OverpassError):
+        run_import(cbd, client=FakeClient(fail_on="paths"))
+    assert Building.objects.count() == 0
+    run = OsmImportRun.objects.get()
+    assert run.status == "failed" and "504" in run.error_summary and run.finished_at
+
+
+def test_command_reports_failure_clearly(cbd):
+    with mock.patch("apps.osm_import.management.commands.import_osm.run_import",
+                    side_effect=OverpassError("Overpass did not respond after 3 attempts: HTTP 429.")):
+        with pytest.raises(CommandError):
+            call_command("import_osm", "--area", "nairobi-cbd")
+
+
+def test_command_unknown_area():
+    with pytest.raises(CommandError, match="No coverage area"):
+        call_command("import_osm", "--area", "mombasa")
+
+
+def test_poly_filter_is_lat_lon_order(cbd):
+    first = poly_filter(cbd.boundary).split()[:2]
+    assert float(first[0]) < 0 and float(first[1]) > 36  # lat (negative) then lon
+
+
+# ------------------------------------------------------------------ Overpass client
+def _resp(status, body=None, headers=None):
+    r = mock.Mock(status_code=status, headers=headers or {})
+    r.json.return_value = body if body is not None else {}
+    if body is None:
+        r.json.side_effect = ValueError("no json")
+    return r
+
+
+def make_client(responses):
+    session = mock.Mock(headers={})
+    session.post.side_effect = responses
+    sleeps = []
+    return OverpassClient(url="https://overpass.test/api", session=session, sleep=sleeps.append,
+                          backoff_seconds=1), session, sleeps
+
+
+def test_client_sends_project_user_agent_and_parses():
+    client, session, _ = make_client([_resp(200, {"elements": [{"id": 1}], "osm3s": {"timestamp_osm_base": "t"}})])
+    result = client.query("[out:json];node(1);out;")
+    assert result.elements == [{"id": 1}] and result.osm_base_timestamp == "t"
+    assert "WheelchairRouteFinder" in session.headers["User-Agent"]
+
+
+def test_client_backs_off_on_429_then_succeeds():
+    client, _, sleeps = make_client([_resp(429, headers={"Retry-After": "7"}), _resp(200, {"elements": []})])
+    assert client.query("q").elements == []
+    assert sleeps == [7]
+
+
+def test_client_gives_up_after_retries():
+    client, session, sleeps = make_client([_resp(504), _resp(504), _resp(504)])
+    with pytest.raises(OverpassError, match="HTTP 504"):
+        client.query("q")
+    assert session.post.call_count == 3 and len(sleeps) == 2
+
+
+def test_client_handles_timeouts_and_bad_bodies():
+    client, _, _ = make_client([requests.Timeout(), requests.Timeout(), requests.Timeout()])
+    with pytest.raises(OverpassError, match="timed out"):
+        client.query("q")
+    client, _, _ = make_client([_resp(200, None)])
+    with pytest.raises(OverpassError, match="not JSON"):
+        client.query("q")
+    client, _, _ = make_client([_resp(200, {"elements": [], "remark": "runtime error: Query timed out"})])
+    with pytest.raises(OverpassError, match="runtime error"):
+        client.query("q")
+    client, _, _ = make_client([_resp(400, {"elements": []})])
+    with pytest.raises(OverpassError, match="rejected"):
+        client.query("q")

@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { Circle, CircleMarker, GeoJSON, MapContainer, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import type { GeoFix } from '../../lib/geolocation'
 import type { CoverageArea } from '../../lib/queries'
+import { BuildingMarkers, type MarkerStatus } from './BuildingMarkers'
 
 /** Initial view: between Westlands and the CBD (Juja is one tap away in the area list). */
 export const NAIROBI_CENTER: [number, number] = [-1.2775, 36.8155]
@@ -18,6 +19,8 @@ interface Props {
   areas: CoverageArea[]
   focus?: MapFocus
   userFix?: GeoFix | null
+  category?: string
+  onMarkerStatus?: (s: MarkerStatus) => void
 }
 
 function FocusController({ focus }: { focus?: MapFocus }) {
@@ -31,7 +34,7 @@ function FocusController({ focus }: { focus?: MapFocus }) {
   return null
 }
 
-export function NairobiMap({ areas, focus, userFix }: Props) {
+export function NairobiMap({ areas, focus, userFix, category, onMarkerStatus }: Props) {
   return (
     <MapContainer
       center={NAIROBI_CENTER}
@@ -74,6 +77,7 @@ export function NairobiMap({ areas, focus, userFix }: Props) {
         </>
       )}
 
+      <BuildingMarkers category={category} onStatus={onMarkerStatus} />
       <FocusController focus={focus} />
     </MapContainer>
   )

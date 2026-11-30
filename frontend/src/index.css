@@ -106,3 +106,14 @@
   box-shadow: none;
 }
 .leaflet-tooltip.area-label::before { display: none; }
+
+/* Building markers: symbol inside a coloured disc with a white ring. Meaning is also in
+   the marker title, popup text and the legend, so colour is never the only cue. */
+.building-marker { background: none; border: 0; }
+.building-marker span {
+  display: flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 999px;
+  border: 3px solid #fff; box-shadow: 0 1px 4px rgba(2, 2, 2, 0.35);
+  color: #fff; font: 700 15px/1 var(--font-sans);
+}
+.leaflet-marker-icon:focus-visible { outline: 3px solid var(--color-accent-500); outline-offset: 2px; border-radius: 999px; }

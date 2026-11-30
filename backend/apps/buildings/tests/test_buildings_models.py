@@ -3,6 +3,7 @@ from django.contrib.gis.geos import Point
 from django.contrib.postgres.search import SearchQuery, SearchRank
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.utils import timezone
 
 from apps.buildings.models import (AccessibilityEvidence, AccessibilityFeature, Building, BuildingEntrance,
@@ -41,7 +42,7 @@ def test_full_text_search_ranks_name_over_address(make_building):
     make_building(name="City Hall", address="Kenyatta Avenue")
     q = SearchQuery("kenyatta", config="simple")
     results = list(Building.objects.filter(search_vector=q)
-                   .annotate(rank=SearchRank("search_vector", q)).order_by("-rank"))
+                   .annotate(rank=SearchRank(F("search_vector"), q)).order_by("-rank"))
     assert [b.name for b in results] == ["Kenyatta International Convention Centre", "City Hall"]
 
 
