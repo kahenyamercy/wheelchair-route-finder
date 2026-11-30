@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from .models import User
+from .models import MobilityProfile, User
 
 
 @admin.register(User)
@@ -17,3 +17,9 @@ class UserAdmin(BaseUserAdmin):
         ("Dates", {"fields": ("last_login", "date_joined")}),
     )
     add_fieldsets = ((None, {"classes": ("wide",), "fields": ("email", "role", "password1", "password2")}),)
+
+
+@admin.register(MobilityProfile)
+class MobilityProfileAdmin(admin.ModelAdmin):
+    list_display = ("user", "preset", "wheelchair_type", "maximum_incline", "maximum_sloped_kerb")
+    list_filter = ("preset", "wheelchair_type")

@@ -106,3 +106,16 @@ def test_thika_road_between_nairobi_and_juja_is_outside(api, coverage_areas):
     body = res.json()
     assert body["inside"] is False
     assert body["nearest_area"]["slug"] == "juja"
+
+
+def test_metric_helpers_match_known_distance():
+    from apps.core.spatial import distance_m
+    from apps.core.models import CoverageArea
+    from django.core.management import call_command
+    call_command("load_coverage_areas", verbosity=0)
+    kicc = Point(KICC[1], KICC[0], srid=4326)
+    sarit = Point(SARIT[1], SARIT[0], srid=4326)
+    d = CoverageArea.objects.filter(slug="nairobi-cbd").annotate(
+        d=distance_m("boundary", sarit)).get().d
+    assert 2_000 < d < 4_000  # Sarit Centre is roughly 3 km from the CBD edge
+    assert kicc.distance(sarit) > 0

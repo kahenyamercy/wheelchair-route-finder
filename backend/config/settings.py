@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.gis",
+    "django.contrib.postgres",
     # third party
     "rest_framework",
     "rest_framework_simplejwt.token_blacklist",
@@ -44,6 +45,11 @@ INSTALLED_APPS = [
     # local
     "apps.core",
     "apps.accounts",
+    "apps.osm_import",
+    "apps.buildings",
+    "apps.barriers",
+    "apps.routing",
+    "apps.audit",
 ]
 
 MIDDLEWARE = [

@@ -8,9 +8,9 @@ wheelchair-compatible routes in Nairobi CBD, Westlands and Juja.
 - **Database:** PostgreSQL + PostGIS (Supabase in production, Docker locally)
 
 Docs: [Architecture](docs/ARCHITECTURE.md) · [Database design](docs/DATABASE.md) ·
-[Phase plan](docs/PHASES.md) · [Phase 1 report](docs/PHASE-1-REPORT.md)
+[Phase plan](docs/PHASES.md) · [Phase 1 report](docs/PHASE-1-REPORT.md) · [Phase 2 report](docs/PHASE-2-REPORT.md)
 
-**Current status: Phase 1 (foundation) complete.** See the phase plan for what comes next.
+**Current status: Phase 2 (data model) complete.** See the phase plan for what comes next.
 
 ---
 
@@ -30,6 +30,36 @@ Installing GDAL/GEOS (needed by GeoDjango):
 - **macOS:** `brew install gdal geos proj`
 - **Ubuntu / WSL:** `sudo apt install gdal-bin libgdal-dev libgeos-dev libproj-dev`
 - **Windows:** use WSL2 (Ubuntu) — GeoDjango on native Windows is painful.
+
+### macOS without admin rights (no Homebrew, no Docker)
+
+If you can't use `sudo`, use Miniforge for Python, GDAL and the database instead:
+
+```bash
+# one-time
+curl -L -O "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-$(uname)-$(uname -m).sh"
+bash Miniforge3-$(uname)-$(uname -m).sh -b -p ~/miniforge3
+~/miniforge3/bin/conda init zsh            # then open a new terminal
+conda create -n wrf -c conda-forge python=3.12 gdal geos proj postgresql postgis -y
+conda activate wrf
+initdb -D ~/wrf-pgdata
+echo "port = 5433" >> ~/wrf-pgdata/postgresql.conf   # 5432 may be taken by another account
+pg_ctl -D ~/wrf-pgdata -l ~/wrf-pgdata/server.log start
+createuser -p 5433 -s wrf
+psql -p 5433 -d postgres -c "ALTER USER wrf PASSWORD 'wrf_local_dev';"
+createdb -p 5433 -O wrf wrf
+```
+
+In `backend/.env`, use port 5433 and point Django at conda's libraries:
+
+```
+DATABASE_URL=postgis://wrf:wrf_local_dev@localhost:5433/wrf
+GDAL_LIBRARY_PATH=/Users/<you>/miniforge3/envs/wrf/lib/libgdal.dylib
+GEOS_LIBRARY_PATH=/Users/<you>/miniforge3/envs/wrf/lib/libgeos_c.dylib
+```
+
+Each new session: `conda activate wrf`, then start the database with
+`pg_ctl -D ~/wrf-pgdata -l ~/wrf-pgdata/server.log start`.
 
 ### 1. Start the database
 
@@ -51,6 +81,8 @@ python -c "import secrets; print(secrets.token_urlsafe(50))"
 python manage.py migrate
 python manage.py load_coverage_areas
 python manage.py create_initial_admin   # prompts for email + password
+python manage.py seed_demo              # optional: clearly-labelled [DEMO] records
+                                        # remove later with: seed_demo --remove
 python manage.py runserver
 ```
 
@@ -73,8 +105,8 @@ and add that origin to `CORS_ALLOWED_ORIGINS` in `backend/.env`. (Browsers only 
 ### 4. Tests
 
 ```bash
-cd backend && pytest            # 25 tests, needs the database running
-cd frontend && npm test         # 15 tests
+cd backend && pytest            # 80 tests, needs the database running
+cd frontend && npm test         # 16 tests
 cd frontend && npm run build    # type-check + production build
 ```
 
