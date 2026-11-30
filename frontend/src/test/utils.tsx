@@ -18,7 +18,7 @@ type Handler = (url: string) => { status?: number; body?: unknown } | undefined
 
 /** Stub global fetch with a URL-based handler. Unhandled URLs return 404. */
 export function mockFetch(handler: Handler) {
-  const fn = vi.fn(async (input: RequestInfo | URL) => {
+  const fn = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
     const url = String(input)
     const r = handler(url) ?? { status: 404, body: { error: { code: 'not_found', message: 'Not found' } } }
     return new Response(r.body === undefined ? '' : JSON.stringify(r.body), { status: r.status ?? 200 })

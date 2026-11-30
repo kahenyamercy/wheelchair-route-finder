@@ -117,3 +117,10 @@
   color: #fff; font: 700 15px/1 var(--font-sans);
 }
 .leaflet-marker-icon:focus-visible { outline: 3px solid var(--color-accent-500); outline-offset: 2px; border-radius: 999px; }
+
+.route-pin { background: none; border: 0; }
+.route-pin span {
+  display: flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border-radius: 999px; border: 3px solid #fff;
+  box-shadow: 0 1px 4px rgba(2, 2, 2, 0.35); color: #fff; font: 700 15px/1 var(--font-sans);
+}

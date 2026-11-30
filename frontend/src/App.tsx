@@ -6,6 +6,7 @@ import { BuildingPage } from './pages/BuildingPage'
 import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PlannedPage } from './pages/PlannedPage'
+import { RoutePage } from './pages/RoutePage'
 import { SearchPage } from './pages/SearchPage'
 
 export const routes: RouteObject[] = [
@@ -15,22 +16,7 @@ export const routes: RouteObject[] = [
       { path: '/', element: <HomePage /> },
       { path: '/search', element: <SearchPage /> },
       { path: '/buildings/:id', element: <BuildingPage /> },
-      {
-        path: '/route',
-        element: (
-          <PlannedPage
-            title="Plan a wheelchair route"
-            phase={4}
-            summary="Routes will come from OpenRouteService's wheelchair profile, through our server, avoiding barriers that moderators have approved."
-            features={[
-              'Origin and destination by search, map tap or your location',
-              'Your incline, kerb, width and surface limits applied',
-              'Distance, time, turn instructions and hazards along the way',
-              'A clear message when no suitable route exists — no silent switch to walking directions',
-            ]}
-          />
-        ),
-      },
+      { path: '/route', element: <RoutePage /> },
       {
         path: '/report',
         element: (

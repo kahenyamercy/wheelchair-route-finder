@@ -8,9 +8,9 @@ wheelchair-compatible routes in Nairobi CBD, Westlands and Juja.
 - **Database:** PostgreSQL + PostGIS (Supabase in production, Docker locally)
 
 Docs: [Architecture](docs/ARCHITECTURE.md) · [Database design](docs/DATABASE.md) ·
-[Phase plan](docs/PHASES.md) · [Phase 1 report](docs/PHASE-1-REPORT.md) · [Phase 2 report](docs/PHASE-2-REPORT.md) · [Phase 3 report](docs/PHASE-3-REPORT.md)
+[Phase plan](docs/PHASES.md) · [Phase 1 report](docs/PHASE-1-REPORT.md) · [Phase 2 report](docs/PHASE-2-REPORT.md) · [Phase 3 report](docs/PHASE-3-REPORT.md) · [Phase 4 report](docs/PHASE-4-REPORT.md)
 
-**Current status: Phase 3 (OpenStreetMap import, search, building profiles) complete.** See the phase plan for what comes next.
+**Current status: Phase 4 (wheelchair routing) complete.** See the phase plan for what comes next.
 
 ---
 
@@ -106,8 +106,8 @@ and add that origin to `CORS_ALLOWED_ORIGINS` in `backend/.env`. (Browsers only 
 ### 4. Tests
 
 ```bash
-cd backend && pytest            # 129 tests, needs the database running
-cd frontend && npm test         # 29 tests
+cd backend && pytest            # 160 tests, needs the database running
+cd frontend && npm test         # 36 tests
 cd frontend && npm run build    # type-check + production build
 ```
 
@@ -134,6 +134,18 @@ Nothing secret ever goes in `frontend/.env*`: every `VITE_*` value is visible in
 - **API → Render:** `render.yaml` blueprint, Docker runtime (`backend/Dockerfile`, includes GDAL).
 - **Web → Vercel:** root directory `frontend`, set `VITE_API_BASE_URL=https://<your-api>/api`.
 - **DB + photos → Supabase.**
+
+## Turning on wheelchair routing
+
+1. Sign up at <https://openrouteservice.org/dev/#/signup> and copy your API key from the dashboard.
+2. Put it in `backend/.env` (never in `frontend/`, never in git):
+   ```
+   ORS_API_KEY=your-key-here
+   ```
+3. Restart `python manage.py runserver`. Without a key the route planner says routing isn't set up.
+
+Route records are deleted after 30 days. Run `python manage.py purge_route_requests` daily
+(a cron job on Render in production).
 
 ## Refreshing OpenStreetMap data
 

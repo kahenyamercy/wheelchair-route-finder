@@ -1,4 +1,4 @@
-import { ArrowLeft, DoorOpen, ExternalLink, Globe, Info, MapPin, Phone } from 'lucide-react'
+import { ArrowLeft, DoorOpen, ExternalLink, Globe, Info, MapPin, Navigation, Phone } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ValueBadge, VerificationBadge } from '../components/AccessBadges'
@@ -72,6 +72,15 @@ export function BuildingPage() {
         <Info className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
         {b.data_notice}
       </p>
+
+      <Link
+        to={`/route?to=${(selected?.location ?? b.location).lat},${(selected?.location ?? b.location).lng}&toLabel=${encodeURIComponent(
+          selected && b.entrances.length > 1 ? `${b.name} — ${selected.name}` : b.name)}`}
+        className="btn-primary mt-5 w-full sm:w-auto"
+      >
+        <Navigation className="size-5" aria-hidden="true" />
+        Navigate here{selected && b.entrances.length > 1 ? ` (${selected.name})` : ''}
+      </Link>
 
       {b.description && <p className="mt-5 text-lg leading-relaxed text-neutral-800">{b.description}</p>}
 

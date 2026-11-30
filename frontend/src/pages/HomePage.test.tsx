@@ -129,9 +129,9 @@ describe('navigation', () => {
 
   it('shows an honest planned page for features not built yet', () => {
     mockFetch(healthy)
-    renderRoute('/route')
-    expect(screen.getByRole('heading', { level: 1, name: /plan a wheelchair route/i })).toBeInTheDocument()
-    expect(screen.getByText(/planned · phase 4/i)).toBeInTheDocument()
+    renderRoute('/report')
+    expect(screen.getByRole('heading', { level: 1, name: /report a barrier/i })).toBeInTheDocument()
+    expect(screen.getByText(/planned · phase 5/i)).toBeInTheDocument()
   })
 
   it('renders a not-found page for unknown URLs', () => {
