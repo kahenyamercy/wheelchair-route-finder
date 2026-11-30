@@ -1,6 +1,6 @@
 import L from 'leaflet'
 import { useEffect } from 'react'
-import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet'
+import { Circle, CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import type { Place, RouteBarrier, RouteOk } from '../../lib/routing'
 import { NAIROBI_CENTER } from './NairobiMap'
 
@@ -12,6 +12,8 @@ interface Props {
   result: RouteOk | null
   pick: PickTarget
   onPick: (target: 'origin' | 'destination', lat: number, lng: number) => void
+  userPosition?: { lat: number; lng: number; accuracy: number } | null
+  follow?: boolean
 }
 
 const pin = (text: string, bg: string) =>
@@ -25,6 +27,15 @@ const START = pin('A', '#4a4e84')
 const END = pin('B', '#d44100')
 const AVOIDED = pin('✕', '#3f3f46')
 const NEAR = pin('!', '#a83400')
+const MAPPED = pin('⚠', '#513013')
+
+function Follow({ position }: { position: { lat: number; lng: number } | null | undefined }) {
+  const map = useMap()
+  useEffect(() => {
+    if (position) map.setView([position.lat, position.lng], Math.max(map.getZoom(), 18), { animate: false })
+  }, [map, position])
+  return null
+}
 
 function Picker({ pick, onPick }: Pick<Props, 'pick' | 'onPick'>) {
   const map = useMap()
@@ -56,7 +67,7 @@ function barrierMarker(b: RouteBarrier, icon: L.DivIcon, note: string) {
   )
 }
 
-export function RouteMap({ origin, destination, result, pick, onPick }: Props) {
+export function RouteMap({ origin, destination, result, pick, onPick, userPosition, follow }: Props) {
   const line = result?.route.geometry.coordinates.map(([lng, lat]) => [lat, lng] as [number, number])
   const compare = result?.comparison?.available
     ? result.comparison.geometry.coordinates.map(([lng, lat]) => [lat, lng] as [number, number])
@@ -78,12 +89,28 @@ export function RouteMap({ origin, destination, result, pick, onPick }: Props) {
       {result?.barriers.avoided.map((b) => barrierMarker(b, AVOIDED, 'avoided'))}
       {result?.barriers.not_avoided.map((b) => barrierMarker(b, NEAR, 'not avoided'))}
       {result?.barriers.near_route.map((b) => barrierMarker(b, NEAR, 'near the route'))}
+      {result?.obstacles?.filter((o) => o.source === 'osm').map((o) => (
+        <Marker key={o.reference} position={[o.location.lat, o.location.lng]} icon={MAPPED}
+          title={`${o.label}${o.on_route ? ', on the route' : ', beside the route'}`} alt={o.label} keyboard>
+          <Tooltip>{o.label}</Tooltip>
+        </Marker>
+      ))}
+      {userPosition && (
+        <>
+          <Circle center={[userPosition.lat, userPosition.lng]} radius={Math.min(userPosition.accuracy, 80)}
+            pathOptions={{ color: '#28adba', weight: 1, fillOpacity: 0.12 }} />
+          <CircleMarker center={[userPosition.lat, userPosition.lng]} radius={10}
+            pathOptions={{ color: '#ffffff', weight: 3, fillColor: '#186c74', fillOpacity: 1 }}>
+            <Tooltip>You are here</Tooltip>
+          </CircleMarker>
+        </>
+      )}
       {origin && <Marker position={[origin.lat, origin.lng]} icon={START} title={`Start: ${origin.label}`} alt="Start" keyboard />}
       {destination && (
         <Marker position={[destination.lat, destination.lng]} icon={END} title={`Destination: ${destination.label}`} alt="Destination" keyboard />
       )}
       <Picker pick={pick} onPick={onPick} />
-      <FitTo result={result} origin={origin} destination={destination} />
+      {follow ? <Follow position={userPosition} /> : <FitTo result={result} origin={origin} destination={destination} />}
     </MapContainer>
   )
 }

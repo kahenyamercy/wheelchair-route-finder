@@ -24,6 +24,7 @@ from apps.core.models import CoverageArea
 from apps.core.spatial import dwithin_m
 
 from .avoid import METRIC_SRID, build_avoid_plan, within_provider_limits
+from .obstacles import obstacles_along
 from .models import RouteProfile, RouteRequest, RouteStatus, RouteWarning, rounded_point
 from .ors import ORSClient, ORSError, ORSNoRoute, ORSPointNotFound, ORSRejected
 
@@ -258,6 +259,20 @@ def plan_route(origin: Point, destination: Point, prefs: Prefs, user=None, compa
             if b.pk not in {x.pk for x in not_avoided} and _near(b, route2d)]
     warnings += [Warning_("barrier_near_route", f"Reported {b.get_category_display().lower()} ({b.reference}) is "
                           f"within {NEAR_ROUTE_M} m of this route. Take care here.", b) for b in near]
+    # A barrier that was sent as an avoid area but still lies beside the route was not really
+    # avoided (often there is no other mapped path). Never claim it was.
+    near_ids = {b.pk for b in near}
+    still_close = [b for b in avoided if b.pk in near_ids]
+    if still_close:
+        avoided = [b for b in avoided if b.pk not in near_ids]
+        warnings += [Warning_("barrier_not_avoided", f"The route still passes close to the reported "
+                              f"{b.get_category_display().lower()} ({b.reference}); there may be no other mapped "
+                              "path.", b) for b in still_close]
+    obstacles = obstacles_along(route2d, near + list(not_avoided))
+    osm_on_route = [o for o in obstacles if o["source"] == "osm" and o["on_route"]]
+    if osm_on_route:
+        warnings.append(Warning_("missing_data", f"{len(osm_on_route)} raised kerb(s) or step(s) mapped in "
+                                 "OpenStreetMap are on or right next to this route. Check them as you go."))
     cov = _coverage_warning(route2d)
     if cov:
         warnings.append(cov)
@@ -281,6 +296,7 @@ def plan_route(origin: Point, destination: Point, prefs: Prefs, user=None, compa
         "barriers": {"considered": len(barriers), "avoided": [_barrier_dict(b) for b in avoided],
                      "not_avoided": [_barrier_dict(b) for b in not_avoided],
                      "near_route": [_barrier_dict(b) for b in near]},
+        "obstacles": obstacles,
         "warnings": [{"kind": w.kind, "message": w.message} for w in warnings],
         "provider_notes": [w.get("message", "") for w in props.get("warnings") or []],
         "disclaimer": DISCLAIMER,

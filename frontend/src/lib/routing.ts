@@ -55,6 +55,19 @@ export interface Instruction {
   distance_m: number
   duration_s: number
   type: number
+  way_points?: number[]
+}
+
+export interface Obstacle {
+  source: 'report' | 'osm'
+  kind: string
+  label: string
+  reference: string
+  permanence: string
+  location: { lat: number; lng: number }
+  distance_from_route_m: number
+  along_m: number
+  on_route: boolean
 }
 
 interface RouteBase {
@@ -76,6 +89,7 @@ export interface RouteOk extends RouteBase {
     elevation_available: boolean
     instructions: Instruction[]
   }
+  obstacles: Obstacle[]
   provider_notes: string[]
   provider: { name: string; attribution: string }
   comparison?:

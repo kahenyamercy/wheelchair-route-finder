@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockFetch, renderRoute } from '../test/utils'
 
-type MapProps = { origin: unknown; destination: unknown; result: unknown; pick: string | null; onPick: (t: string, lat: number, lng: number) => void }
+type MapProps = { origin: unknown; destination: unknown; result: unknown; pick: string | null; onPick: (t: string, lat: number, lng: number) => void; follow?: boolean; userPosition?: unknown }
 const mapProps: MapProps[] = []
 vi.mock('../components/map/RouteMap', () => ({
   RouteMap: (p: MapProps) => {
@@ -34,7 +34,7 @@ const OK = {
   restrictions_applied: ['Wheelchair: manual', 'Steps avoided', 'Slopes up to 6%', 'Sloped kerbs up to 6 cm'],
   barriers: { considered: 2, avoided: [{ id: 'x', reference: 'BR-ABC234', category: 'stairs', category_label: 'Stairs', permanence: 'permanent', location: { lat: -1.2881, lng: 36.823 }, geometry: null, avoid_buffer_m: 8 }], not_avoided: [], near_route: [] },
   warnings: [{ kind: 'missing_data', message: 'About 60% of this route has no recorded surface type in OpenStreetMap.' }],
-  provider_notes: [], disclaimer: 'This route is calculated from OpenStreetMap data and reported barriers. It is not guaranteed to be safe or step-free.',
+  obstacles: [], provider_notes: [], disclaimer: 'This route is calculated from OpenStreetMap data and reported barriers. It is not guaranteed to be safe or step-free.',
   provider: { name: 'openrouteservice', attribution: 'Routing © openrouteservice.org by HeiGIT' },
 }
 
@@ -155,5 +155,123 @@ describe('RoutePage', () => {
     expect(screen.getByText('Choose a start and a destination first.')).toBeInTheDocument()
     act(() => { window.dispatchEvent(new Event('offline')) })
     expect(await screen.findByText(/You are offline/)).toBeInTheDocument()
+    // The data library tracks connectivity globally; restore it for the next tests.
+    act(() => { window.dispatchEvent(new Event('online')) })
+  })
+})
+
+
+// ---------------------------------------------------------------- navigation with voice
+const NAV_OK = {
+  ...OK,
+  route: { ...OK.route, distance_m: 333, duration_s: 300,
+    geometry: { type: 'LineString', coordinates: [[36.82, -1.288], [36.822, -1.288], [36.822, -1.287]] },
+    instructions: [
+      { instruction: 'Head east on Test Street', name: 'Test Street', distance_m: 222, duration_s: 200, type: 11, way_points: [0, 1] },
+      { instruction: 'Turn left onto the footway', name: '-', distance_m: 111, duration_s: 100, type: 0, way_points: [1, 2] },
+      { instruction: 'Arrive at your destination', name: '-', distance_m: 0, duration_s: 0, type: 10, way_points: [2, 2] }] },
+  obstacles: [{ source: 'report', kind: 'open_drainage', label: 'Open drainage', reference: 'BR-DRN234', permanence: 'temporary',
+    location: { lat: -1.288, lng: 36.8219 }, distance_from_route_m: 2, along_m: 210, on_route: true }],
+}
+
+function stubDevice() {
+  const spoken: string[] = []
+  let watcher: PositionCallback = () => {}
+  vi.stubGlobal('SpeechSynthesisUtterance', class { text: string; lang = ''; rate = 1; voice = null; constructor(t: string) { this.text = t } })
+  vi.stubGlobal('speechSynthesis', { speak: (u: { text: string }) => spoken.push(u.text), cancel: vi.fn(), getVoices: () => [] })
+  vi.stubGlobal('navigator', { ...navigator, onLine: true, geolocation: {
+    getCurrentPosition: (ok: PositionCallback) => ok({ coords: { latitude: -1.288, longitude: 36.82, accuracy: 10 } } as GeolocationPosition),
+    watchPosition: (ok: PositionCallback) => { watcher = ok; return 1 },
+    clearWatch: vi.fn(),
+  } })
+  const move = (lat: number, lng: number) => act(() => watcher({ coords: { latitude: lat, longitude: lng, accuracy: 8 } } as GeolocationPosition))
+  return { spoken, move }
+}
+
+describe('Navigation with voice', () => {
+  it('speaks turns and obstacle warnings as the user moves, then arrives', async () => {
+    server({ body: NAV_OK })
+    const { spoken, move } = stubDevice()
+    renderRoute('/route?to=-1.287,36.822&toLabel=Test%20General%20Hospital')
+    await userEvent.click(await screen.findByRole('button', { name: /my location/i }))
+    await screen.findByText(/slope ≤ 6%/)
+    await userEvent.click(screen.getByRole('button', { name: 'Find wheelchair route' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Start navigation with voice' }))
+
+    expect(screen.getByRole('heading', { level: 1, name: 'To Test General Hospital' })).toBeInTheDocument()
+    expect(spoken[0]).toBe('Starting navigation. Head east on Test Street')
+    expect(screen.getByText(/Your location stays on this phone/)).toBeInTheDocument()
+
+    move(-1.288, 36.8216) // ~178 m along: turn ~45 m ahead, drainage ~32 m ahead
+    expect(spoken).toContain('In 40 metres, turn left onto the footway')
+    expect(spoken).toContain('Caution. Reported open drainage, in 30 metres.')
+    expect(screen.getByRole('list', { name: 'Obstacles ahead' })).toHaveTextContent('Open drainage')
+    expect(mapProps.at(-1)).toMatchObject({ follow: true, userPosition: { lat: -1.288, lng: 36.8216 } })
+
+    move(-1.288, 36.8216) // same place again: nothing repeated
+    expect(spoken.filter((t) => t.startsWith('In 40 metres')).length).toBe(1)
+
+    move(-1.2871, 36.822) // ~322 m along: arriving
+    expect(spoken.at(-1)).toBe('You have arrived. Check the entrance before you go in.')
+    expect(screen.getByText('You have arrived')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'End' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Plan a wheelchair route' })).toBeInTheDocument()
+  })
+
+  it('notices when the user leaves the route and re-plans from there', async () => {
+    const fetchFn = server({ body: NAV_OK })
+    const { spoken, move } = stubDevice()
+    renderRoute('/route?to=-1.287,36.822&toLabel=Test%20General%20Hospital')
+    await userEvent.click(await screen.findByRole('button', { name: /my location/i }))
+    await screen.findByText(/slope ≤ 6%/)
+    await userEvent.click(screen.getByRole('button', { name: 'Find wheelchair route' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Start navigation with voice' }))
+
+    move(-1.2886, 36.8205) // ~65 m south of the route
+    expect(screen.queryByText('You seem to be off the route.')).not.toBeInTheDocument() // one fix is not enough
+    move(-1.2886, 36.8206)
+    expect(await screen.findByText('You seem to be off the route.')).toBeInTheDocument()
+    expect(spoken).toContain('You appear to be off the route. You can plan again from here.')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Plan again from here' }))
+    await screen.findByText(/Starting navigation/, { selector: 'p' }).catch(() => null)
+    const routeCalls = fetchFn.mock.calls.filter(([u]) => String(u).endsWith('/routes/'))
+    expect(routeCalls).toHaveLength(2)
+    expect(JSON.parse((routeCalls[1][1] as RequestInit).body as string).origin).toEqual({ lat: -1.2886, lng: 36.8206 })
+    expect(await screen.findByRole('heading', { level: 1, name: 'To Test General Hospital' })).toBeInTheDocument()
+  })
+
+  it('can be muted and repeats the current instruction', async () => {
+    server({ body: NAV_OK })
+    const { spoken, move } = stubDevice()
+    renderRoute('/route?to=-1.287,36.822&toLabel=Test%20General%20Hospital')
+    await userEvent.click(await screen.findByRole('button', { name: /my location/i }))
+    await screen.findByText(/slope ≤ 6%/)
+    await userEvent.click(screen.getByRole('button', { name: 'Find wheelchair route' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Start navigation with voice' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Voice on' }))
+    const before = spoken.length
+    move(-1.288, 36.8216)
+    expect(spoken.length).toBe(before) // muted: shown, not spoken
+    expect(screen.getByText('Turn left onto the footway')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Voice off' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Repeat' }))
+    expect(spoken.at(-1)).toBe('In 40 metres, turn left onto the footway')
+  })
+
+  it('lists obstacles along the route before starting', async () => {
+    server({ body: { ...NAV_OK, obstacles: [...NAV_OK.obstacles, { source: 'osm', kind: 'raised_kerb', label: 'Raised kerb (mapped in OpenStreetMap)',
+      reference: 'node/77', permanence: 'permanent', location: { lat: -1.2875, lng: 36.822 }, distance_from_route_m: 6, along_m: 280, on_route: false }] } })
+    stubDevice()
+    renderRoute('/route?to=-1.287,36.822&toLabel=X')
+    await userEvent.click(await screen.findByRole('button', { name: /my location/i }))
+    await screen.findByText(/slope ≤ 6%/)
+    await userEvent.click(screen.getByRole('button', { name: 'Find wheelchair route' }))
+    const list = (await screen.findByRole('heading', { name: 'Obstacles along this route' })).closest('section')!
+    expect(within(list).getByText('Open drainage')).toBeInTheDocument()
+    expect(within(list).getByText(/Reported by a user · BR-DRN234 · on the route/)).toBeInTheDocument()
+    expect(within(list).getByText(/From OpenStreetMap · 6 m beside the route/)).toBeInTheDocument()
+    expect(within(list).getByText('210 m from start')).toBeInTheDocument()
   })
 })

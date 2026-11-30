@@ -128,7 +128,7 @@ def test_response_shape_and_disclaimer(api, ors, coverage_areas):
 
 # ------------------------------------------------------------------ barriers ↔ routing (spec E2E 5, 8, 10)
 def test_only_approved_active_barriers_become_avoid_polygons(api, ors, make_report, moderator, coverage_areas):
-    pending = make_report(lat=-1.2881, lng=36.8230)
+    pending = make_report(lat=-1.2884, lng=36.8230)   # ~45 m off the route line: avoided, not "near"
     expired = approve(make_report(lat=-1.2881, lng=36.8231, permanence=Permanence.TEMPORARY), moderator,
                       expires_at=timezone.now() - timedelta(hours=1))
     far_away = approve(make_report(lat=-1.2614, lng=36.8023), moderator)   # Westlands
@@ -339,3 +339,41 @@ def test_default_provider_address_is_current(settings):
     session.post.return_value = mock.Mock(status_code=200, json=lambda: {"features": [ors_feature()]})
     ORSClient(api_key="k", base_url="https://api.heigit.org/openrouteservice/", session=session).directions("wheelchair", {})
     assert session.post.call_args.args[0] == "https://api.heigit.org/openrouteservice/v2/directions/wheelchair/geojson"
+
+
+# ------------------------------------------------------------------ obstacles along the route
+def test_obstacles_listed_in_route_order_with_source(api, ors, make_report, moderator, coverage_areas):
+    from apps.osm_import.models import PedestrianWay
+    from apps.core.models import CoverageArea
+    cbd = CoverageArea.objects.get(slug="nairobi-cbd")
+    # Raised kerb 2 m from the route, 450 m along; lowered kerb nearby (not an obstacle); steps 300 m away.
+    PedestrianWay.objects.create(osm_type="node", osm_id=1, kind="kerb", tags={"kerb": "raised"}, coverage_area=cbd,
+                                 geometry=Point(36.82405, -1.28801, srid=4326))
+    PedestrianWay.objects.create(osm_type="node", osm_id=2, kind="kerb", tags={"kerb": "lowered"}, coverage_area=cbd,
+                                 geometry=Point(36.82300, -1.28800, srid=4326))
+    PedestrianWay.objects.create(osm_type="way", osm_id=3, kind="steps", tags={"highway": "steps"}, coverage_area=cbd,
+                                 geometry=LineString((36.8230, -1.2855), (36.8231, -1.2856), srid=4326))
+    barrier = approve(make_report(lat=-1.28795, lng=36.8210, category="open_drainage"), moderator, avoid_buffer_m=1)
+
+    body = post(api).json()
+    obs = body["obstacles"]
+    assert [(o["source"], o["kind"]) for o in obs] == [("report", "open_drainage"), ("osm", "raised_kerb")]
+    assert obs[0]["reference"] == barrier.reference and obs[0]["on_route"]
+    assert 100 < obs[0]["along_m"] < 120      # ~111 m from the start
+    assert 440 < obs[1]["along_m"] < 460 and obs[1]["label"].endswith("(mapped in OpenStreetMap)")
+    assert any("raised kerb(s) or step(s)" in w["message"] for w in body["warnings"])
+
+
+def test_no_obstacles_key_is_empty_list_when_clear(api, ors, coverage_areas):
+    assert post(api).json()["obstacles"] == []
+
+
+def test_barrier_sent_as_avoid_area_but_still_on_route_is_not_called_avoided(api, ors, make_report, moderator,
+                                                                           coverage_areas):
+    # The fake provider ignores avoid areas, like ORS when no other path exists.
+    b = approve(make_report(lat=-1.28801, lng=36.8230, category="blocked_sidewalk"), moderator)
+    body = post(api).json()
+    assert "avoid_polygons" in ors.calls[-1][1]["options"]
+    assert body["barriers"]["avoided"] == []
+    assert any(w["kind"] == "barrier_not_avoided" and b.reference in w["message"] for w in body["warnings"])
+    assert body["obstacles"][0]["reference"] == b.reference and body["obstacles"][0]["on_route"]

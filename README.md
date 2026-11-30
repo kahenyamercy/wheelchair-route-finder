@@ -8,7 +8,7 @@ wheelchair-compatible routes in Nairobi CBD, Westlands and Juja.
 - **Database:** PostgreSQL + PostGIS (Supabase in production, Docker locally)
 
 Docs: [Architecture](docs/ARCHITECTURE.md) · [Database design](docs/DATABASE.md) ·
-[Phase plan](docs/PHASES.md) · [Phase 1 report](docs/PHASE-1-REPORT.md) · [Phase 2 report](docs/PHASE-2-REPORT.md) · [Phase 3 report](docs/PHASE-3-REPORT.md) · [Phase 4 report](docs/PHASE-4-REPORT.md)
+[Phase plan](docs/PHASES.md) · [Phase 1 report](docs/PHASE-1-REPORT.md) · [Phase 2 report](docs/PHASE-2-REPORT.md) · [Phase 3 report](docs/PHASE-3-REPORT.md) · [Phase 4 report](docs/PHASE-4-REPORT.md) · [Navigation update](docs/NAVIGATION-REPORT.md)
 
 **Current status: Phase 4 (wheelchair routing) complete.** See the phase plan for what comes next.
 
@@ -106,8 +106,8 @@ and add that origin to `CORS_ALLOWED_ORIGINS` in `backend/.env`. (Browsers only 
 ### 4. Tests
 
 ```bash
-cd backend && pytest            # 161 tests, needs the database running
-cd frontend && npm test         # 36 tests
+cd backend && pytest            # 164 tests, needs the database running
+cd frontend && npm test         # 47 tests
 cd frontend && npm run build    # type-check + production build
 ```
 
