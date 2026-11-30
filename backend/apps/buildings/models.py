@@ -210,3 +210,88 @@ class SavedPlace(TimeStampedModel):
     class Meta:
         ordering = ["-created_at"]
         constraints = [models.UniqueConstraint(fields=["user", "building"], name="saved_place_unique")]
+
+
+# --------------------------------------------------------------------------- photos
+class BuildingPhoto(TimeStampedModel):
+    """Photo of a building or entrance. Private file; shown publicly only when `is_public`."""
+
+    building = models.ForeignKey(Building, on_delete=models.CASCADE, related_name="photos")
+    entrance = models.ForeignKey(BuildingEntrance, null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name="photos")
+    contribution = models.ForeignKey("AccessibilityContribution", null=True, blank=True, on_delete=models.CASCADE,
+                                     related_name="photos")
+    uploaded_by = models.ForeignKey("accounts.User", null=True, on_delete=models.SET_NULL, related_name="+")
+    storage_path = models.CharField(max_length=300, unique=True)
+    mime_type = models.CharField(max_length=16)
+    size_bytes = models.PositiveIntegerField()
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    caption = models.CharField(max_length=200, blank=True)
+    is_public = models.BooleanField(default=False, help_text="Visitor photos become public only when accepted.")
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(condition=Q(mime_type__in=["image/jpeg", "image/png", "image/webp"]),
+                                   name="building_photo_mime_valid"),
+            models.CheckConstraint(condition=Q(size_bytes__gt=0, size_bytes__lte=10 * 1024 * 1024),
+                                   name="building_photo_size_range"),
+        ]
+
+
+# --------------------------------------------------------------------------- visitor contributions
+class ContributionStatus(models.TextChoices):
+    PENDING = "pending", "Waiting for review"
+    ACCEPTED = "accepted", "Accepted"
+    REJECTED = "rejected", "Not accepted"
+
+
+ANSWER_STATES = [TriState.YES, TriState.NO, TriState.LIMITED]
+
+
+class AccessibilityContribution(TimeStampedModel):
+    """A visitor's answers about a building (or one entrance), checked by a moderator before use."""
+
+    building = models.ForeignKey(Building, on_delete=models.CASCADE, related_name="contributions")
+    entrance = models.ForeignKey(BuildingEntrance, null=True, blank=True, on_delete=models.CASCADE,
+                                 related_name="contributions")
+    contributor = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="contributions")
+    visited_on = models.DateField()
+    note = models.TextField(max_length=1000, blank=True)
+    status = models.CharField(max_length=10, choices=ContributionStatus.choices, default=ContributionStatus.PENDING)
+    reviewer = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_comment = models.TextField(max_length=1000, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            check_in("status", ContributionStatus, "contribution_status_valid"),
+            models.CheckConstraint(condition=Q(status="pending") | Q(reviewed_at__isnull=False),
+                                   name="contribution_reviewed_has_time"),
+            # One open contribution per person per building/entrance; edit by waiting for review.
+            models.UniqueConstraint(fields=["contributor", "building"],
+                                    condition=Q(status="pending", entrance__isnull=True),
+                                    name="one_pending_contribution_building"),
+            models.UniqueConstraint(fields=["contributor", "building", "entrance"],
+                                    condition=Q(status="pending", entrance__isnull=False),
+                                    name="one_pending_contribution_entrance"),
+        ]
+
+
+class ContributionAnswer(models.Model):
+    contribution = models.ForeignKey(AccessibilityContribution, on_delete=models.CASCADE, related_name="answers")
+    feature_type = models.CharField(max_length=24, choices=FeatureType.choices)
+    value_state = models.CharField(max_length=8, choices=[(s.value, s.label) for s in ANSWER_STATES])
+    accepted = models.BooleanField(null=True, help_text="Set by the reviewer; null while pending.")
+
+    class Meta:
+        ordering = ["feature_type"]
+        constraints = [
+            models.UniqueConstraint(fields=["contribution", "feature_type"], name="answer_unique_per_feature"),
+            check_in("feature_type", FeatureType, "answer_feature_type_valid"),
+            models.CheckConstraint(condition=Q(value_state__in=[s.value for s in ANSWER_STATES]),
+                                   name="answer_value_known"),
+        ]

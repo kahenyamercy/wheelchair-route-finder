@@ -1,7 +1,9 @@
-import { ArrowLeft, DoorOpen, ExternalLink, Flag, Globe, Info, MapPin, Navigation, Phone } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, ClipboardCheck, DoorOpen, ExternalLink, Flag, Globe, Info, MapPin, Navigation, Phone } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ValueBadge, VerificationBadge } from '../components/AccessBadges'
+import { ContributionPanel } from '../components/ContributionForm'
+import { isModerator, useAuth } from '../lib/auth'
 import { BuildingMiniMap } from '../components/map/BuildingMiniMap'
 import { ApiError } from '../lib/api'
 import { formatDate, useBuilding, type Feature } from '../lib/buildings'
@@ -31,6 +33,7 @@ function FeatureRow({ f }: { f: Feature }) {
 export function BuildingPage() {
   const { id } = useParams()
   const { data: b, isPending, isError, error, refetch } = useBuilding(id)
+  const { user } = useAuth()
   const [entranceId, setEntranceId] = useState<string | null>(null)
 
   if (isPending) {
@@ -85,6 +88,27 @@ export function BuildingPage() {
         className="btn-secondary mt-3 w-full sm:ml-3 sm:w-auto">
         <Flag className="size-5" aria-hidden="true" /> Report a barrier here
       </Link>
+      {isModerator(user) && (
+        <Link to={`/survey/${b.id}`} className="btn-secondary mt-3 w-full sm:ml-3 sm:w-auto">
+          <ClipboardCheck className="size-5" aria-hidden="true" /> Survey on site
+        </Link>
+      )}
+
+      {b.completeness.total > 0 && (
+        <div className="mt-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-[15px]">
+            <span className="font-semibold">{b.completeness.recorded} of {b.completeness.total} details recorded</span>
+            <span className="inline-flex items-center gap-1 text-neutral-700">
+              <BadgeCheck className="size-4 text-success" aria-hidden="true" />
+              {b.completeness.checked ? `${b.completeness.checked} checked on site${b.completeness.last_checked_at ? `, ${formatDate(b.completeness.last_checked_at)}` : ''}` : 'Not checked on site yet'}
+            </span>
+          </div>
+          <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-neutral-200" role="img"
+            aria-label={`${b.completeness.recorded} of ${b.completeness.total} details recorded`}>
+            <div className="h-full rounded-full bg-brand-600" style={{ width: `${(100 * b.completeness.recorded) / b.completeness.total}%` }} />
+          </div>
+        </div>
+      )}
 
       {b.description && <p className="mt-5 text-lg leading-relaxed text-neutral-800">{b.description}</p>}
 
@@ -107,6 +131,22 @@ export function BuildingPage() {
         </ul>
       )}
 
+      {b.photos.length > 0 && (
+        <section aria-labelledby="photos-title" className="mt-6">
+          <h2 id="photos-title" className="sr-only">Photos</h2>
+          <ul className="flex snap-x gap-2 overflow-x-auto pb-1">
+            {b.photos.map((p, i) => (
+              <li key={p.id} className="shrink-0 snap-start">
+                <a href={p.url} target="_blank" rel="noopener noreferrer">
+                  <img src={p.url} loading="lazy" alt={`Photo ${i + 1} of ${b.name}${p.entrance ? `, ${b.entrances.find((e) => e.id === p.entrance)?.name ?? 'an entrance'}` : ''}, added ${formatDate(p.taken)}`}
+                    className="h-40 w-56 rounded-lg object-cover" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="mt-6 h-56 overflow-hidden rounded-[var(--radius-card)] border border-neutral-200">
         <BuildingMiniMap building={b} selectedEntranceId={selected?.id} />
       </div>
@@ -124,6 +164,8 @@ export function BuildingPage() {
           {b.features.length === 0 && <p className="py-4 text-neutral-700">No accessibility details recorded yet.</p>}
         </div>
       </section>
+
+      {!isDemo && <ContributionPanel building={b} />}
 
       <section aria-labelledby="entrances-title" className="mt-8">
         <h2 id="entrances-title" className="text-2xl">Entrances</h2>

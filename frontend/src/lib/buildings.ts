@@ -55,7 +55,18 @@ export interface Entrance {
   features: Feature[]
 }
 
+export interface BuildingPhoto {
+  id: string
+  url: string
+  width: number
+  height: number
+  entrance: string | null
+  taken: string
+}
+
 export interface BuildingDetail extends BuildingSummary {
+  photos: BuildingPhoto[]
+  completeness: { recorded: number; total: number; checked: number; last_checked_at: string | null }
   description: string
   website: string
   phone: string

@@ -127,10 +127,26 @@ class BuildingDetailSerializer(BuildingListSerializer):
     entrances = serializers.SerializerMethodField()
     osm = serializers.SerializerMethodField()
     data_notice = serializers.SerializerMethodField()
+    photos = serializers.SerializerMethodField()
+    completeness = serializers.SerializerMethodField()
 
     class Meta(BuildingListSerializer.Meta):
         fields = BuildingListSerializer.Meta.fields + ["description", "website", "phone", "features", "entrances",
-                                                       "osm", "data_notice", "updated_at"]
+                                                       "osm", "data_notice", "photos", "completeness", "updated_at"]
+
+    def get_photos(self, b) -> list:
+        from apps.barriers.serializers import media_url
+        req = self.context["request"]
+        return [{"id": str(p.id), "url": media_url(p, req), "width": p.width, "height": p.height,
+                 "entrance": str(p.entrance_id) if p.entrance_id else None, "taken": p.created_at}
+                for p in b.photos.all() if p.is_public][:12]
+
+    def get_completeness(self, b) -> dict:
+        feats = [f for f in b.features.all() if f.entrance_id is None]
+        last = max((f.last_verified_at for f in b.features.all() if f.last_verified_at), default=None)
+        return {"recorded": sum(1 for f in feats if f.value_state != TriState.UNKNOWN), "total": len(feats),
+                "checked": sum(1 for f in b.features.all() if f.verification_status == "verified"),
+                "last_checked_at": last}
 
     def get_features(self, b) -> list:
         return FeatureSerializer(sorted_features(f for f in b.features.all() if f.entrance_id is None),

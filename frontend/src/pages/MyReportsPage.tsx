@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { ApiError } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { STATUS_TEXT, type BarrierStatus, type MyReport } from '../lib/barriers'
+import { ANSWER_LABEL, type Contribution } from '../lib/contributions'
 import type { Page } from '../lib/buildings'
 import { formatDate } from '../lib/buildings'
 import { RequireSignIn } from './AccountPage'
@@ -36,6 +37,7 @@ export function MyReportsPage() {
 function MyReports() {
   const { authFetch } = useAuth()
   const q = useQuery({ queryKey: ['my-reports'], queryFn: () => authFetch<Page<MyReport>>('/my-reports/') })
+  const contribs = useQuery({ queryKey: ['my-contributions'], queryFn: () => authFetch<Contribution[]>('/my-contributions/') })
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-6 lg:py-10">
@@ -83,6 +85,31 @@ function MyReports() {
           </li>
         ))}
       </ul>
+
+      <section aria-labelledby="my-answers" className="mt-10">
+        <h2 id="my-answers" className="text-3xl">My answers about buildings</h2>
+        {contribs.data?.length === 0 && <p className="mt-3 text-neutral-700">None yet. Open any building and use “Been here? Help others”.</p>}
+        <ul className="mt-4 grid gap-3">
+          {contribs.data?.map((c) => (
+            <li key={c.id} className="card p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <Link to={`/buildings/${c.building.id}`} className="font-serif text-lg text-ink underline-offset-4 hover:underline">{c.building.name}</Link>
+                <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-sm font-semibold">{c.status_label}</span>
+              </div>
+              <p className="text-sm text-neutral-600">{c.entrance ? `Entrance: ${c.entrance.name} · ` : ''}visited {formatDate(c.visited_on)}</p>
+              <ul className="mt-2 text-[15px]">
+                {c.answers.map((a) => (
+                  <li key={a.feature_type}>
+                    {a.label}: <strong>{ANSWER_LABEL[a.value_state]}</strong>
+                    {a.accepted === true && ' · added'}{a.accepted === false && ' · not used'}
+                  </li>
+                ))}
+              </ul>
+              {c.review_comment && <p className="mt-2 rounded-lg bg-brand-50 p-3 text-[15px] text-brand-800"><strong>Moderator:</strong> {c.review_comment}</p>}
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   )
 }

@@ -12,6 +12,7 @@ import { MyReportsPage } from './pages/MyReportsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PrivacyPage } from './pages/PrivacyPage'
 import { ReportPage } from './pages/ReportPage'
+import { SurveyFormPage, SurveyListPage } from './pages/SurveyPage'
 import { RoutePage } from './pages/RoutePage'
 import { SearchPage } from './pages/SearchPage'
 
@@ -26,6 +27,8 @@ export const routes: RouteObject[] = [
       { path: '/report', element: <ReportPage /> },
       { path: '/my-reports', element: <MyReportsPage /> },
       { path: '/moderation', element: <ModerationPage /> },
+      { path: '/survey', element: <SurveyListPage /> },
+      { path: '/survey/:id', element: <SurveyFormPage /> },
       { path: '/account', element: <AccountPage /> },
       { path: '/login', element: <LoginPage /> },
       { path: '/register', element: <RegisterPage /> },

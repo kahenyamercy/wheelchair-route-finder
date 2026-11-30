@@ -123,7 +123,10 @@ class MediaView(APIView):
     def get(self, request, pk):
         if not check_media_signature(pk, request.query_params.get("sig", "")):
             raise Http404
-        media = get_object_or_404(BarrierMedia, pk=pk)
+        from apps.buildings.models import BuildingPhoto
+        media = BarrierMedia.objects.filter(pk=pk).first() or BuildingPhoto.objects.filter(pk=pk).first()
+        if media is None:
+            raise Http404
         storage = get_storage()
         if isinstance(storage, LocalPrivateStorage):
             path = storage.open_path(media.storage_path)

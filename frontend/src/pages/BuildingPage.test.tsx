@@ -9,6 +9,7 @@ vi.mock('../components/map/BuildingMiniMap', () => ({
 
 const DETAIL = {
   ...SUMMARY,
+  photos: [], completeness: { recorded: 2, total: 3, checked: 1, last_checked_at: '2026-11-15T09:00:00Z' },
   description: '', website: 'https://example.org', phone: '+254 700 000000', updated_at: '2026-11-29T10:00:00Z',
   data_notice: 'Some details have been checked on site. Each item shows its own status.',
   osm: { type: 'way', id: 1001, url: 'https://www.openstreetmap.org/way/1001', attribution: '© OpenStreetMap contributors (ODbL).' },
@@ -27,7 +28,7 @@ const DETAIL = {
 }
 
 function serve(body: unknown, status = 200) {
-  mockFetch((url) => (url.includes('/buildings/b1/') ? { status, body } : undefined))
+  mockFetch((url) => (url.includes('/buildings/b1/') ? { status, body } : url.endsWith('/auth/refresh/') ? { status: 401, body: {} } : undefined))
 }
 
 describe('BuildingPage', () => {
@@ -87,5 +88,31 @@ describe('BuildingPage', () => {
     renderRoute('/buildings/b1')
     expect(await screen.findByRole('heading', { name: 'Building not found' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+})
+
+
+describe('completeness, photos and helping others', () => {
+  it('shows how much is recorded and checked', async () => {
+    serve(DETAIL)
+    renderRoute('/buildings/b1')
+    expect(await screen.findByText('2 of 3 details recorded')).toBeInTheDocument()
+    expect(screen.getByText(/1 checked on site, 15 Nov 2026/)).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '2 of 3 details recorded' })).toBeInTheDocument()
+  })
+
+  it('shows public photos with descriptive text', async () => {
+    serve({ ...DETAIL, photos: [{ id: 'p1', url: 'http://x/media/p1/?sig=s', width: 10, height: 10, entrance: 'e1', taken: '2026-11-20T10:00:00Z' }] })
+    renderRoute('/buildings/b1')
+    expect(await screen.findByRole('img', { name: /Photo 1 of Test General Hospital, Main entrance, added 20 Nov 2026/ }))
+      .toHaveAttribute('src', 'http://x/media/p1/?sig=s')
+  })
+
+  it('invites visitors to sign in before answering', async () => {
+    serve(DETAIL)
+    renderRoute('/buildings/b1')
+    expect(await screen.findByRole('heading', { name: /Been here\? Help others/ })).toBeInTheDocument()
+    expect(screen.getByText(/1 details about this place are not recorded yet/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Sign in to answer' })).toHaveAttribute('href', '/login?next=%2Fbuildings%2Fb1')
   })
 })

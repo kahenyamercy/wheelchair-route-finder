@@ -2,6 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type { Geometry } from 'geojson'
 import { CircleAlert, Copy } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ContributionReview } from '../components/ContributionReview'
 import { PickMap, type DrawMode } from '../components/map/PickMap'
 import { ApiError } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -14,7 +16,23 @@ const TABS: BarrierStatus[] = ['pending', 'approved', 'rejected', 'resolved']
 const TAB_LABEL: Record<BarrierStatus, string> = { pending: 'To review', approved: 'Active', rejected: 'Rejected', resolved: 'Resolved' }
 
 export function ModerationPage() {
-  return <RequireModerator><Moderation /></RequireModerator>
+  return <RequireModerator><ModerationHub /></RequireModerator>
+}
+
+function ModerationHub() {
+  const [view, setView] = useState<'barriers' | 'answers'>('barriers')
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="mx-auto mt-5 flex w-full max-w-[1440px] flex-wrap items-center gap-2 px-4 lg:px-6" role="group" aria-label="What to moderate">
+        {([['barriers', 'Barrier reports'], ['answers', 'Visitor answers about buildings']] as const).map(([v, l]) => (
+          <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
+            className={`min-h-11 rounded-lg border px-4 font-medium ${view === v ? 'border-brand-700 bg-brand-50 text-brand-800' : 'border-neutral-300 bg-white'}`}>{l}</button>
+        ))}
+        <Link to="/survey" className="ml-auto min-h-11 content-center font-medium text-brand-700 underline">On-site survey →</Link>
+      </div>
+      {view === 'barriers' ? <Moderation /> : <div className="px-4 py-6"><ContributionReview /></div>}
+    </div>
+  )
 }
 
 function Moderation() {

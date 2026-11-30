@@ -99,6 +99,7 @@ class BuildingDetailView(generics.RetrieveAPIView):
             "coverage_area").prefetch_related(
             Prefetch("features", queryset=AccessibilityFeature.objects.prefetch_related(evidence)),
             Prefetch("entrances__features", queryset=AccessibilityFeature.objects.prefetch_related(evidence)),
+            "photos",
         )
 
 

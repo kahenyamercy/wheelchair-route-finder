@@ -1,4 +1,4 @@
-import { ClipboardList, Flag, LogOut, ShieldCheck } from 'lucide-react'
+import { ClipboardCheck, ClipboardList, Flag, LogOut, ShieldCheck } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { isModerator, useAuth } from '../lib/auth'
 
@@ -26,8 +26,9 @@ export function AccountPage() {
 
   const links = [
     { to: '/report', label: 'Report a barrier', icon: Flag },
-    { to: '/my-reports', label: 'My reports', icon: ClipboardList },
-    ...(isModerator(user) ? [{ to: '/moderation', label: 'Moderate reports', icon: ShieldCheck }] : []),
+    { to: '/my-reports', label: 'My reports and answers', icon: ClipboardList },
+    ...(isModerator(user) ? [{ to: '/moderation', label: 'Moderate reports and answers', icon: ShieldCheck },
+      { to: '/survey', label: 'On-site survey', icon: ClipboardCheck }] : []),
   ]
 
   return (
