@@ -41,3 +41,14 @@ Backend 214 passed. Frontend 74 passed. Browser-checked on desktop and a 390 px 
 1. Survey the **Help fill the map** list first: 30–50 places across the three areas, using the Survey page on site.
 2. Hold a mapathon with classmates or disability organisations; their quick answers go through moderation.
 3. Re-run `python manage.py import_osm --all` every few weeks to pick up new OpenStreetMap / Wheelmap ratings.
+
+## Checking accessibility.cloud (Wheelmap's data platform)
+Wheelmap's ratings are stored in OpenStreetMap, so our OSM import already contains them. The old Wheelmap REST API is retired; its successor is **accessibility.cloud**, which merges Wheelmap/OSM data with partner datasets (mostly European). Free for non-commercial use, with an app token.
+
+We kept OpenStreetMap as the base (building outlines, footpaths, unrated places and OpenRouteService routing all depend on it) and added a **read-only check** first:
+
+```
+python manage.py check_accessibility_cloud            # all areas
+python manage.py check_accessibility_cloud --area juja
+```
+It needs `ACCESSIBILITY_CLOUD_TOKEN=` in `backend/.env` (server only, never committed). For each area it reports how many places accessibility.cloud rates, and splits them into: already known from OSM, would fill a gap on a place we have, or a place we don't have at all, with sources and licences. **It changes nothing in the database.** An importer is only worth building if the check finds new ratings.

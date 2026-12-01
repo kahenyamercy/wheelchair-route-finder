@@ -185,6 +185,8 @@ ORS_API_KEY = env("ORS_API_KEY", default="")
 # api.openrouteservice.org was retired on 28 Sep 2026; HeiGIT now serves ORS from api.heigit.org.
 ORS_BASE_URL = env("ORS_BASE_URL", default="https://api.heigit.org/openrouteservice")
 OVERPASS_URL = env("OVERPASS_URL", default="https://overpass-api.de/api/interpreter")
+# accessibility.cloud (Wheelmap's data platform). Free for non-commercial use; server-side only.
+ACCESSIBILITY_CLOUD_TOKEN = env("ACCESSIBILITY_CLOUD_TOKEN", default="")
 EXTERNAL_HTTP_TIMEOUT = env.float("EXTERNAL_HTTP_TIMEOUT", default=15.0)
 ROUTE_RETENTION_DAYS = env("ROUTE_RETENTION_DAYS")
 MAX_UPLOAD_MB = env("MAX_UPLOAD_MB")
