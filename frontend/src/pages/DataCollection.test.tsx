@@ -154,30 +154,40 @@ describe('Reviewing visitor answers', () => {
   })
 })
 
-describe('One-tap rating', () => {
-  it('sends a single step-free answer as a quick rating', async () => {
-    const UNRATED = { ...DETAIL, access: { ...DETAIL.access, step_free_entrance: { value: 'unknown', verification: 'unknown' } } }
+describe('Quick answers, one question at a time', () => {
+  const UNRATED = { ...DETAIL, access: { ...DETAIL.access, step_free_entrance: { value: 'unknown', verification: 'unknown' } } }
+
+  it('asks only open questions and sends the answers given, skipping the rest', async () => {
     const calls = server(USER, (url) => url.endsWith('/buildings/b1/') ? { body: UNRATED }
       : url.endsWith('/contributions/') ? { status: 201, body: { id: 'c1' } } : undefined)
     renderRoute('/buildings/b1')
-    expect(await screen.findByRole('heading', { name: 'Do you know this place? Rate it in one tap' })).toBeInTheDocument()
-    await userEvent.click(within(screen.getByRole('group', { name: 'Rate the way in' })).getByRole('button', { name: /Partly/ }))
-    expect(await screen.findByText(/A moderator will check your rating/)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '8 things nobody has checked yet' })).toBeInTheDocument()
+    const group = () => screen.getByRole('group', { name: 'Your answer' })
+    expect(screen.getByText('Can a wheelchair user get in without steps?')).toBeInTheDocument()
+    await userEvent.click(within(group()).getByRole('button', { name: /Partly/ }))
+    expect(screen.getByText('Is there a separate accessible entrance?')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Not sure, skip/ }))
+    await userEvent.click(within(group()).getByRole('button', { name: /Yes/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Send 2 answers now' }))
+    expect(await screen.findByText(/Your 2 answers will appear once a moderator/)).toBeInTheDocument()
     const fd = calls.find((c) => c.url.endsWith('/contributions/'))!.init!.body as FormData
-    expect(JSON.parse(fd.get('answers') as string)).toEqual({ step_free_entrance: 'limited' })
-    expect(fd.get('note')).toBe('Quick rating')
+    expect(JSON.parse(fd.get('answers') as string)).toEqual({ step_free_entrance: 'limited', ramp: 'yes' })
+    expect(fd.get('note')).toBe('Quick answers')
   })
 
-  it('sends visitors to sign in and back to the rating', async () => {
-    mockFetch((url) => url.endsWith('/buildings/b1/') ? { body: DETAIL } : url.endsWith('/auth/refresh/') ? { status: 401, body: {} } : undefined)
+  it('sends visitors to sign in and back to the questions', async () => {
+    mockFetch((url) => url.endsWith('/buildings/b1/') ? { body: UNRATED } : url.endsWith('/auth/refresh/') ? { status: 401, body: {} } : undefined)
     renderRoute('/buildings/b1')
-    await userEvent.click(await screen.findByRole('button', { name: /Yes/ }))
+    await userEvent.click(within(await screen.findByRole('group', { name: 'Your answer' })).getByRole('button', { name: /Yes/ }))
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
   })
 
-  it('asks to confirm when the place is already rated', async () => {
+  it('asks to confirm the way in when nothing is left unanswered', async () => {
+    const types = ['step_free_entrance', 'alternative_entrance', 'ramp', 'elevator', 'internal_pathways',
+      'accessible_toilet', 'accessible_seating', 'accessible_parking']
     server(USER, (url) => url.endsWith('/buildings/b1/')
-      ? { body: { ...DETAIL, access: { ...DETAIL.access, step_free_entrance: { value: 'yes', verification: 'unverified' } } } } : undefined)
+      ? { body: { ...DETAIL, access: { ...DETAIL.access, step_free_entrance: { value: 'yes', verification: 'unverified' } },
+          features: types.map((t) => feature(t, t, 'yes')) } } : undefined)
     renderRoute('/buildings/b1')
     expect(await screen.findByRole('heading', { name: 'Been here recently? Confirm or correct' })).toBeInTheDocument()
   })

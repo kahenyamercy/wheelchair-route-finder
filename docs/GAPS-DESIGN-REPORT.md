@@ -1,0 +1,43 @@
+# Honest gaps: designing for missing accessibility data
+
+## Decision: never fabricate accessibility data
+Most places in OpenStreetMap have no accessibility information, and where they do it is usually only the step-free entrance. We decided **not** to fill gaps with invented or guessed values:
+
+- **Safety.** A wheelchair user who trusts a made-up "Ramp: yes" can travel across the city and be stranded. "Not recorded yet" lets them phone ahead or plan for help.
+- **Trust.** The app's value is that every answer shows where it came from and whether it was checked on site.
+- **Evaluation integrity.** Accuracy and coverage figures are only meaningful if the data is real.
+- **Enforced in the database.** OSM and demo data can never be marked "checked on site", and demo places are excluded from coverage figures.
+
+Demonstration buildings stay clearly labelled "Demonstration data (not real)".
+
+## Can Wheelmap be copied?
+- **Data:** yes. Wheelmap's ratings are OpenStreetMap `wheelchair` tags, which are open data under the ODbL (credit "© OpenStreetMap contributors"). The importer already reads them.
+- **Code:** Wheelmap's apps are open source under several licences (GPL/AGPL for the website, others for apps). Copying GPL/AGPL code would require releasing this app under the same licence, and the stack differs, so we reuse **ideas**, not code.
+- **Name, logo, visual design:** no. These belong to Sozialhelden e.V.
+
+## Design changes (human-centred)
+| Problem we saw | Change |
+|---|---|
+| A building page with 11 rows of "Not recorded yet" felt like failure | **What we know** shows only real answers first. Gaps fold into one line: "Not recorded yet (9): Ramp, Lift, …" which opens to the full list |
+| Filling gaps needed a long form | **One question at a time**: Yes / Partly / No / Not sure, with progress ("Question 2 of 8"). Answers can be sent at any point. Everything still goes to a moderator |
+| 351 grey "?" markers drowned out the 10 useful ones | Unknown places are now **small grey dots**; rated places are large and always drawn on top |
+| Nobody knew where to start surveying | **Help fill the map** page (`/most-wanted`): clinics, government offices, toilets, transport, banks, universities, schools… with a reason for each, "I know this place" and "Go there" buttons, and "Survey on site" for moderators |
+| Coverage was invisible | Each area on the home page shows "**X of Y places have known access · Z checked on site**" with a progress bar |
+| A green tick appeared next to "Not checked on site yet" | Replaced with a neutral dashed circle; the green tick is kept for on-site checks only |
+
+Accessibility details: answer buttons are at least 64 px tall; focus moves to each new question so screen-reader users hear it; symbols always come with text; nothing relies on colour alone.
+
+## New API
+- `GET /api/buildings/coverage/` — per area: `places`, `known` (real step-free answer), `checked` (any moderator-verified detail). Demo and archived places excluded.
+- `GET /api/buildings/most-wanted/?area=<slug>&limit=<1-50>` — important places whose way in is unknown, in priority order.
+
+## Also fixed
+The "min_value should be an integer or Decimal instance" warning in the terminal (two decimal limits were written as floats).
+
+## Tests
+Backend 214 passed. Frontend 74 passed. Browser-checked on desktop and a 390 px phone screen with no page errors.
+
+## Recommended data plan (real data only)
+1. Survey the **Help fill the map** list first: 30–50 places across the three areas, using the Survey page on site.
+2. Hold a mapathon with classmates or disability organisations; their quick answers go through moderation.
+3. Re-run `python manage.py import_osm --all` every few weeks to pick up new OpenStreetMap / Wheelmap ratings.

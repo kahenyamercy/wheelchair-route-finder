@@ -116,6 +116,11 @@
   border: 3px solid #fff; box-shadow: 0 1px 4px rgba(2, 2, 2, 0.35);
   color: #fff; font: 700 15px/1 var(--font-sans);
 }
+.building-marker.unknown span {
+  width: 16px; height: 16px; border-width: 2px; font-size: 0;
+  background: #8b8b93 !important; box-shadow: 0 0 0 1px rgba(2, 2, 2, 0.25);
+}
+.building-marker.unknown:hover span, .building-marker.unknown:focus-visible span { width: 22px; height: 22px; }
 .leaflet-marker-icon:focus-visible { outline: 3px solid var(--color-accent-500); outline-offset: 2px; border-radius: 999px; }
 
 .route-pin { background: none; border: 0; }

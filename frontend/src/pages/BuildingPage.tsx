@@ -1,4 +1,4 @@
-import { ArrowLeft, BadgeCheck, ClipboardCheck, DoorOpen, ExternalLink, Flag, Globe, Info, MapPin, Navigation, Phone } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, CircleDashed, ClipboardCheck, DoorOpen, ExternalLink, Flag, Globe, Info, MapPin, Navigation, Phone } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ValueBadge, VerificationBadge } from '../components/AccessBadges'
@@ -28,6 +28,36 @@ function FeatureRow({ f }: { f: Feature }) {
         {f.value_state !== 'unknown' && <VerificationBadge status={f.verification_status} />}
       </div>
     </li>
+  )
+}
+
+/** Known details as full rows; the gaps folded into one honest line instead of a wall of "Not recorded yet". */
+function FeatureList({ features, emptyText }: { features: Feature[]; emptyText: string }) {
+  const known = features.filter((f) => f.value_state !== 'unknown')
+  const unknown = features.filter((f) => f.value_state === 'unknown')
+  if (features.length === 0) return <p className="py-4 text-neutral-700">{emptyText}</p>
+  return (
+    <>
+      {known.length > 0 ? (
+        <ul className="divide-y divide-neutral-200">{known.map((f) => <FeatureRow key={f.id} f={f} />)}</ul>
+      ) : (
+        <p className="py-4 text-neutral-700">Nobody has recorded anything here yet. You could be the first.</p>
+      )}
+      {unknown.length > 0 && (
+        <details className="group border-t border-neutral-200 py-3">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[15px]">
+            <span>
+              <span className="font-medium text-ink">Not recorded yet ({unknown.length}): </span>
+              <span className="text-neutral-700">{unknown.map((f) => f.label).join(', ')}</span>
+            </span>
+            <span className="shrink-0 text-sm font-medium text-brand-700 underline group-open:hidden">Show</span>
+            <span className="hidden shrink-0 text-sm font-medium text-brand-700 underline group-open:inline">Hide</span>
+          </summary>
+          <p className="mt-1 text-sm text-neutral-600">“Not recorded yet” means nobody has added this. It does not mean “no”.</p>
+          <ul className="divide-y divide-neutral-200">{unknown.map((f) => <FeatureRow key={f.id} f={f} />)}</ul>
+        </details>
+      )}
+    </>
   )
 }
 
@@ -104,7 +134,9 @@ export function BuildingPage() {
           <div className="flex flex-wrap items-baseline justify-between gap-2 text-[15px]">
             <span className="font-semibold">{b.completeness.recorded} of {b.completeness.total} details recorded</span>
             <span className="inline-flex items-center gap-1 text-neutral-700">
-              <BadgeCheck className="size-4 text-success" aria-hidden="true" />
+              {b.completeness.checked
+                ? <BadgeCheck className="size-4 text-success" aria-hidden="true" />
+                : <CircleDashed className="size-4 text-neutral-500" aria-hidden="true" />}
               {b.completeness.checked ? `${b.completeness.checked} checked on site${b.completeness.last_checked_at ? `, ${formatDate(b.completeness.last_checked_at)}` : ''}` : 'Not checked on site yet'}
             </span>
           </div>
@@ -136,6 +168,13 @@ export function BuildingPage() {
         </ul>
       )}
 
+      <section aria-labelledby="whole-title" className="mt-6">
+        <h2 id="whole-title" className="text-2xl">What we know</h2>
+        <div className="card mt-3 px-5">
+          <FeatureList features={b.features} emptyText="Nobody has recorded anything here yet. You could be the first." />
+        </div>
+      </section>
+
       {!isDemo && <QuickRate building={b} />}
 
       {b.photos.length > 0 && (
@@ -157,20 +196,6 @@ export function BuildingPage() {
       <div className="mt-6 h-56 overflow-hidden rounded-[var(--radius-card)] border border-neutral-200">
         <BuildingMiniMap building={b} selectedEntranceId={selected?.id} />
       </div>
-
-      <section aria-labelledby="whole-title" className="mt-8">
-        <h2 id="whole-title" className="text-2xl">Accessibility</h2>
-        <p className="mt-1 text-[15px] text-neutral-600">
-          Each detail has its own status. “Not recorded yet” means nobody has added this information — it does not mean “no”.
-        </p>
-        <div className="card mt-4 px-5">
-          <h3 className="pt-4 text-lg">Whole building</h3>
-          <ul className="divide-y divide-neutral-200">
-            {b.features.map((f) => <FeatureRow key={f.id} f={f} />)}
-          </ul>
-          {b.features.length === 0 && <p className="py-4 text-neutral-700">No accessibility details recorded yet.</p>}
-        </div>
-      </section>
 
       {!isDemo && <ContributionPanel building={b} />}
 
@@ -210,12 +235,7 @@ export function BuildingPage() {
             {selected && (
               <div className="card mt-4 px-5">
                 <h3 className="pt-4 text-lg">{selected.name}</h3>
-                <ul className="divide-y divide-neutral-200">
-                  {selected.features.map((f) => <FeatureRow key={f.id} f={f} />)}
-                </ul>
-                {selected.features.length === 0 && (
-                  <p className="py-4 text-neutral-700">No details recorded for this entrance yet.</p>
-                )}
+                <FeatureList features={selected.features} emptyText="No details recorded for this entrance yet." />
               </div>
             )}
           </>

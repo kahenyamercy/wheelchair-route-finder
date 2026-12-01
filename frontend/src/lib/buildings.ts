@@ -163,3 +163,27 @@ export function formatDate(iso: string | null) {
   if (!iso) return null
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
+
+export interface AreaProgress { slug: string; name: string; places: number; known: number; checked: number }
+
+/** How much of each area is known. Counts only real answers; demo data is excluded by the API. */
+export function useCoverageProgress() {
+  return useQuery({ queryKey: ['coverage-progress'], queryFn: () => apiFetch<AreaProgress[]>('/buildings/coverage/') })
+}
+
+export interface WantedPlace {
+  id: string
+  name: string
+  category: string
+  category_label: string
+  reason: string
+  area: string | null
+  location: { lat: number; lng: number }
+}
+
+export function useMostWanted(area?: string) {
+  return useQuery({
+    queryKey: ['most-wanted', area],
+    queryFn: () => apiFetch<{ count: number; results: WantedPlace[] }>(`/buildings/most-wanted/?${toQuery({ area, limit: '30' })}`),
+  })
+}

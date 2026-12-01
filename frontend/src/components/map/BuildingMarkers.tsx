@@ -19,12 +19,14 @@ const iconCache = new Map<TriState, L.DivIcon>()
 function iconFor(state: TriState) {
   if (!iconCache.has(state)) {
     const s = MARKER_STYLE[state]
+    // Places nobody has rated yet are small, quiet dots so the places we know about stand out.
+    const size = state === 'unknown' ? 16 : 30
     iconCache.set(state, L.divIcon({
-      className: 'building-marker',
+      className: state === 'unknown' ? 'building-marker unknown' : 'building-marker',
       html: `<span style="background:${s.bg}" aria-hidden="true">${s.glyph}</span>`,
-      iconSize: [30, 30],
-      iconAnchor: [15, 15],
-      popupAnchor: [0, -14],
+      iconSize: [size, size],
+      iconAnchor: [size / 2, size / 2],
+      popupAnchor: [0, -size / 2 + 1],
     }))
   }
   return iconCache.get(state)!
@@ -63,6 +65,7 @@ export function BuildingMarkers({ category, known = false, onStatus }: { categor
           key={m.id}
           position={[m.lat, m.lng]}
           icon={iconFor(m.step_free)}
+          zIndexOffset={m.step_free === 'unknown' ? 0 : 1000}
           title={`${m.name} — ${stepFreeText(m.step_free)}`}
           alt={`${m.name} — ${stepFreeText(m.step_free)}`}
           keyboard

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from apps.accounts.preferences import MaxIncline, MaxSlopedKerb, Preset, SmoothnessType, WheelchairType
@@ -16,7 +18,7 @@ class PreferencesInputSerializer(serializers.Serializer):
     wheelchair_type = serializers.ChoiceField(choices=WheelchairType.choices, default=WheelchairType.MANUAL)
     maximum_incline = serializers.ChoiceField(choices=MaxIncline.choices, default=MaxIncline.PCT_6)
     maximum_sloped_kerb = serializers.ChoiceField(choices=MaxSlopedKerb.choices, default=MaxSlopedKerb.CM_6)
-    minimum_width_m = serializers.DecimalField(max_digits=3, decimal_places=2, min_value=0.5, max_value=3,
+    minimum_width_m = serializers.DecimalField(max_digits=3, decimal_places=2, min_value=Decimal("0.5"), max_value=Decimal("3"),
                                                required=False, allow_null=True)
     smoothness_type = serializers.ChoiceField(choices=SmoothnessType.choices, required=False, allow_null=True)
     avoid_steps = serializers.BooleanField(default=True)

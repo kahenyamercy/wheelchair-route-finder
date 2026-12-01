@@ -8,6 +8,7 @@ import { LoginPage, RegisterPage } from './pages/AuthPages'
 import { BuildingPage } from './pages/BuildingPage'
 import { HomePage } from './pages/HomePage'
 import { ModerationPage } from './pages/ModerationPage'
+import { MostWantedPage } from './pages/MostWantedPage'
 import { MyReportsPage } from './pages/MyReportsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PrivacyPage } from './pages/PrivacyPage'
@@ -24,6 +25,7 @@ export const routes: RouteObject[] = [
       { path: '/search', element: <SearchPage /> },
       { path: '/buildings/:id', element: <BuildingPage /> },
       { path: '/route', element: <RoutePage /> },
+      { path: '/most-wanted', element: <MostWantedPage /> },
       { path: '/report', element: <ReportPage /> },
       { path: '/my-reports', element: <MyReportsPage /> },
       { path: '/moderation', element: <ModerationPage /> },

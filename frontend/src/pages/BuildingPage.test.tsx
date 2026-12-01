@@ -32,26 +32,34 @@ function serve(body: unknown, status = 200) {
 }
 
 describe('BuildingPage', () => {
-  it('shows every feature with its own value, verification and source', async () => {
+  it('shows known details first and folds the gaps into one line', async () => {
     serve(DETAIL)
     renderRoute('/buildings/b1')
     expect(await screen.findByRole('heading', { level: 1, name: 'Test General Hospital' })).toBeInTheDocument()
-    const whole = screen.getByRole('heading', { name: 'Whole building' }).parentElement!
-    const rows = within(whole).getAllByRole('listitem')
+    const known = screen.getByRole('heading', { name: 'What we know' }).parentElement!
+    const rows = within(known).getAllByRole('listitem')
 
     expect(within(rows[0]).getByText('Step-free entrance')).toBeInTheDocument()
     expect(within(rows[0]).getByText('Yes')).toBeInTheDocument()
     expect(within(rows[0]).getByText('Checked on site')).toBeInTheDocument()
     expect(within(rows[0]).getByText(/Administrator site survey · Checked 15 Nov 2026/)).toBeInTheDocument()
+    expect(within(rows[1]).getByText('No')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Not checked yet')).toBeInTheDocument()
 
-    // Unknown: own label, no verification badge, never "No".
-    expect(within(rows[1]).getByText('Not recorded yet')).toBeInTheDocument()
-    expect(within(rows[1]).queryByText('No')).not.toBeInTheDocument()
-    expect(within(rows[1]).getByText('No information yet')).toBeInTheDocument()
+    // Unknown: one summary line, never "No"; the full row is still there when opened.
+    const gaps = within(known).getByText(/Not recorded yet \(1\)/).closest('details')!
+    expect(within(gaps.querySelector('summary')!).getByText('Lift / elevator')).toBeInTheDocument()
+    await userEvent.click(within(gaps).getByText(/Not recorded yet \(1\)/))
+    expect(within(gaps).getByText('No information yet')).toBeInTheDocument()
+    expect(within(gaps).queryByText('No')).not.toBeInTheDocument()
+    expect(within(gaps).getByText(/does not mean “no”/)).toBeInTheDocument()
+  })
 
-    expect(within(rows[2]).getByText('No')).toBeInTheDocument()
-    expect(within(rows[2]).getByText('Not checked yet')).toBeInTheDocument()
-    expect(screen.getByText(/does not mean “no”/)).toBeInTheDocument()
+  it('uses a neutral mark, not a tick, when nothing is checked on site', async () => {
+    serve({ ...DETAIL, completeness: { recorded: 1, total: 3, checked: 0, last_checked_at: null } })
+    renderRoute('/buildings/b1')
+    const line = await screen.findByText('Not checked on site yet')
+    expect(line.querySelector('.text-success')).toBeNull()
   })
 
   it('lets the user choose an entrance and shows its details', async () => {

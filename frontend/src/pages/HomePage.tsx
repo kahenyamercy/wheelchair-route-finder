@@ -1,10 +1,10 @@
-import { Crosshair, List, LoaderCircle, MapPinned, Search, TriangleAlert, ZoomIn } from 'lucide-react'
+import { Crosshair, HandHeart, List, LoaderCircle, MapPinned, Search, TriangleAlert, ZoomIn } from 'lucide-react'
 import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ApiStatus } from '../components/ApiStatus'
 import { MARKER_STYLE, type MarkerStatus } from '../components/map/BuildingMarkers'
 import { NairobiMap, boundsOf, type MapFocus } from '../components/map/NairobiMap'
-import { useCategories, type TriState } from '../lib/buildings'
+import { useCategories, useCoverageProgress, type AreaProgress, type TriState } from '../lib/buildings'
 import { ApiError } from '../lib/api'
 import { GeoError, getCurrentPosition, type GeoFix } from '../lib/geolocation'
 import { checkCoverage, useCoverageAreas } from '../lib/queries'
@@ -19,8 +19,25 @@ function formatDistance(m: number) {
   return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`
 }
 
+function AreaProgressLine({ slug, data, fallback }: { slug: string; data?: AreaProgress[]; fallback: string }) {
+  const p = data?.find((a) => a.slug === slug)
+  if (!p || p.places === 0) return <span className="block text-sm text-neutral-600">{fallback}</span>
+  const pct = Math.round((100 * p.known) / p.places)
+  return (
+    <>
+      <span className="block text-sm text-neutral-700">
+        {p.known} of {p.places} places have known access{p.checked ? ` · ${p.checked} checked on site` : ''}
+      </span>
+      <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-neutral-200" aria-hidden="true">
+        <span className="block h-full rounded-full bg-success" style={{ width: `${Math.max(pct, p.known ? 2 : 0)}%` }} />
+      </span>
+    </>
+  )
+}
+
 export function HomePage() {
   const areas = useCoverageAreas()
+  const progress = useCoverageProgress()
   const [focus, setFocus] = useState<MapFocus>()
   const [userFix, setUserFix] = useState<GeoFix | null>(null)
   const [locate, setLocate] = useState<LocateState>({ kind: 'idle' })
@@ -171,15 +188,24 @@ export function HomePage() {
                     <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-700">
                       <MapPinned className="size-5" aria-hidden="true" />
                     </span>
-                    <span className="flex-1">
+                    <span className="min-w-0 flex-1">
                       <span className="block font-serif text-lg">{area.name}</span>
-                      <span className="block text-sm text-neutral-600">{area.city} · show on map</span>
+                      <AreaProgressLine slug={area.slug} data={progress.data} fallback={`${area.city} · show on map`} />
                     </span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
+          <Link to="/most-wanted" className="card mt-3 flex min-h-16 items-center gap-4 border-accent-200 bg-accent-50 p-4 transition-colors duration-200 hover:border-accent-400">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-accent-700">
+              <HandHeart className="size-5" aria-hidden="true" />
+            </span>
+            <span>
+              <span className="block font-semibold text-ink">Help fill the map</span>
+              <span className="block text-sm text-neutral-700">See the important places nobody has checked yet</span>
+            </span>
+          </Link>
           <p className="mt-3 text-xs text-neutral-500">
             Area outlines are approximate study boundaries, not official administrative borders.
           </p>
@@ -212,9 +238,13 @@ export function HomePage() {
           <ul aria-label="Map key" className="pointer-events-auto flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-white/95 px-3 py-2 text-xs text-neutral-800 shadow-[var(--shadow-float)]">
             {(Object.keys(MARKER_STYLE) as TriState[]).map((k) => (
               <li key={k} className="flex items-center gap-1.5">
-                <span aria-hidden="true" className="flex size-5 items-center justify-center rounded-full text-[11px] font-bold text-white" style={{ background: MARKER_STYLE[k].bg }}>
-                  {MARKER_STYLE[k].glyph}
-                </span>
+                {k === 'unknown' ? (
+                  <span aria-hidden="true" className="mx-1 size-3 rounded-full border-2 border-white bg-[#8b8b93] ring-1 ring-black/25" />
+                ) : (
+                  <span aria-hidden="true" className="flex size-5 items-center justify-center rounded-full text-[11px] font-bold text-white" style={{ background: MARKER_STYLE[k].bg }}>
+                    {MARKER_STYLE[k].glyph}
+                  </span>
+                )}
                 {MARKER_STYLE[k].label}
               </li>
             ))}

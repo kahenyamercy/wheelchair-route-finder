@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -13,7 +15,7 @@ class MobilityProfileSerializer(serializers.ModelSerializer):
         fields = ["preset", "wheelchair_type", "maximum_incline", "maximum_sloped_kerb", "minimum_width_m",
                   "smoothness_type", "avoid_steps", "updated_at"]
         read_only_fields = ["updated_at"]
-        extra_kwargs = {"minimum_width_m": {"min_value": 0.5, "max_value": 3}}
+        extra_kwargs = {"minimum_width_m": {"min_value": Decimal("0.5"), "max_value": Decimal("3")}}
 
 
 class PreferencesView(APIView):

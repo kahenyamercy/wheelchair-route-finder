@@ -75,6 +75,14 @@ describe('HomePage', () => {
     expect(screen.getByRole('link', { name: /see these as a list/i })).toHaveAttribute('href', '/search?category=hospital')
   })
 
+  it('shows how much of each area is known and links to the places to check', async () => {
+    mockFetch((url) => url.endsWith('/buildings/coverage/')
+      ? { body: [{ slug: AREAS[0].slug, name: AREAS[0].name, places: 351, known: 10, checked: 2 }] } : healthy(url))
+    renderRoute('/')
+    expect(await screen.findByText('10 of 351 places have known access · 2 checked on site')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Help fill the map/ })).toHaveAttribute('href', '/most-wanted')
+  })
+
   it('can show only places with known access', async () => {
     mockFetch(healthy)
     renderRoute('/')
