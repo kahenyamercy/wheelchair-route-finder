@@ -156,3 +156,12 @@ def test_building_api_is_read_only_for_now(api, city, user):
     api.force_authenticate(user)
     assert api.post("/api/buildings/", {"name": "x"}).status_code == 405
     assert api.patch(f"/api/buildings/{city.id}/", {"name": "x"}).status_code == 405
+
+
+def test_known_access_filter_and_count(api, city):
+    all_ = api.get("/api/buildings/map/", {"bbox": "36.81,-1.30,36.84,-1.27"}).json()
+    assert all_["count"] == 2 and all_["known_count"] == 1
+    assert all_["results"][0]["step_free"] == "yes"            # rated places come first
+    only = api.get("/api/buildings/map/", {"bbox": "36.81,-1.30,36.84,-1.27", "known": "true"}).json()
+    assert [m["name"] for m in only["results"]] == ["Kenyatta Conference Hall"]
+    assert names(api.get("/api/buildings/", {"known": "true"})) == ["Kenyatta Conference Hall"]

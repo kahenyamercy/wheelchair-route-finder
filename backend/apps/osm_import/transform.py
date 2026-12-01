@@ -66,6 +66,8 @@ def normalise_name(name: str) -> str:
 
 def categorise(tags: dict) -> str:
     amenity, shop = tags.get("amenity", ""), tags.get("shop", "")
+    if amenity == "toilets":
+        return BuildingCategory.TOILETS
     if amenity in {"hospital", "clinic", "doctors", "pharmacy"}:
         return BuildingCategory.HOSPITAL
     if amenity in {"university", "college"}:
@@ -87,6 +89,10 @@ def categorise(tags: dict) -> str:
         return BuildingCategory.TRANSPORT
     if tags.get("tourism") == "hotel":
         return BuildingCategory.HOTEL
+    if amenity in {"restaurant", "cafe", "fast_food", "bar", "pub", "food_court", "ice_cream"}:
+        return BuildingCategory.FOOD
+    if shop:
+        return BuildingCategory.SHOP
     if tags.get("building") in {"office", "commercial"} or "office" in tags:
         return BuildingCategory.OFFICE
     return BuildingCategory.OTHER
@@ -117,6 +123,13 @@ def parse_width_cm(raw: str) -> Decimal | None:
 
 
 def place_features(el: dict) -> list[FeatureRecord]:
+    tags = el.get("tags", {})
+    if tags.get("amenity") == "toilets":
+        # On a public toilet, wheelchair=* describes the toilet itself (OSM wiki: Key:wheelchair).
+        toilet = _tri(el, "toilets:wheelchair", FeatureType.ACCESSIBLE_TOILET) or \
+            _tri(el, "wheelchair", FeatureType.ACCESSIBLE_TOILET)
+        entry = _tri(el, "wheelchair", FeatureType.STEP_FREE_ENTRANCE)
+        return [f for f in (toilet, entry) if f]
     out = [f for f in (
         _tri(el, "wheelchair", FeatureType.STEP_FREE_ENTRANCE),
         _tri(el, "toilets:wheelchair", FeatureType.ACCESSIBLE_TOILET),
@@ -173,6 +186,8 @@ def _website(tags: dict) -> str:
 def transform_place(el: dict) -> PlaceRecord | None:
     tags = el.get("tags") or {}
     name = (tags.get("name") or "").strip()
+    if not name and tags.get("amenity") == "toilets":
+        name = "Public toilet"  # a label for an unnamed facility, not an invented name
     if not name:
         return None
     location, footprint = _geometry(el)
@@ -219,3 +234,13 @@ def transform_path(el: dict) -> PathRecord | None:
         if kind in {"footway", "pedestrian", "steps"} and len(coords) >= 2:
             return PathRecord("way", int(el["id"]), kind, LineString(coords, srid=4326), tags)
     return None
+
+
+def transform_elevator(el: dict):
+    """A mapped lift (highway=elevator). Usable by wheelchair users unless tagged otherwise."""
+    if el.get("type") != "node" or "lat" not in el or el.get("tags", {}).get("highway") != "elevator":
+        return None
+    tags = el["tags"]
+    state = TRI_MAP.get(tags.get("wheelchair", "").lower(), TriState.YES)
+    ref = f'highway=elevator on node/{el["id"]}' + (f'; wheelchair={tags["wheelchair"]}' if "wheelchair" in tags else "")
+    return Point(el["lon"], el["lat"], srid=4326), FeatureRecord(FeatureType.ELEVATOR, state, ref)

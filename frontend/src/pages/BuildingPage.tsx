@@ -1,8 +1,9 @@
 import { ArrowLeft, BadgeCheck, ClipboardCheck, DoorOpen, ExternalLink, Flag, Globe, Info, MapPin, Navigation, Phone } from 'lucide-react'
-import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { ValueBadge, VerificationBadge } from '../components/AccessBadges'
 import { ContributionPanel } from '../components/ContributionForm'
+import { QuickRate } from '../components/QuickRate'
 import { isModerator, useAuth } from '../lib/auth'
 import { BuildingMiniMap } from '../components/map/BuildingMiniMap'
 import { ApiError } from '../lib/api'
@@ -34,6 +35,10 @@ export function BuildingPage() {
   const { id } = useParams()
   const { data: b, isPending, isError, error, refetch } = useBuilding(id)
   const { user } = useAuth()
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (b && hash === '#rate') document.getElementById('rate')?.scrollIntoView({ block: 'start' })
+  }, [b, hash])
   const [entranceId, setEntranceId] = useState<string | null>(null)
 
   if (isPending) {
@@ -130,6 +135,8 @@ export function BuildingPage() {
           )}
         </ul>
       )}
+
+      {!isDemo && <QuickRate building={b} />}
 
       {b.photos.length > 0 && (
         <section aria-labelledby="photos-title" className="mt-6">

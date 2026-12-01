@@ -20,6 +20,7 @@ interface Props {
   focus?: MapFocus
   userFix?: GeoFix | null
   category?: string
+  knownOnly?: boolean
   onMarkerStatus?: (s: MarkerStatus) => void
 }
 
@@ -34,7 +35,7 @@ function FocusController({ focus }: { focus?: MapFocus }) {
   return null
 }
 
-export function NairobiMap({ areas, focus, userFix, category, onMarkerStatus }: Props) {
+export function NairobiMap({ areas, focus, userFix, category, knownOnly, onMarkerStatus }: Props) {
   return (
     <MapContainer
       center={NAIROBI_CENTER}
@@ -77,7 +78,7 @@ export function NairobiMap({ areas, focus, userFix, category, onMarkerStatus }: 
         </>
       )}
 
-      <BuildingMarkers category={category} onStatus={onMarkerStatus} />
+      <BuildingMarkers category={category} known={knownOnly} onStatus={onMarkerStatus} />
       <FocusController focus={focus} />
     </MapContainer>
   )

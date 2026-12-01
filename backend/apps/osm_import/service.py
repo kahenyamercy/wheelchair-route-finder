@@ -27,8 +27,8 @@ from apps.core.spatial import distance_m, dwithin_m
 
 from .models import OsmImportRun, PedestrianWay
 from .overpass import OverpassClient, OverpassError, entrances_query, pedestrian_query, places_query, poly_filter
-from .transform import (FeatureRecord, PlaceRecord, normalise_name, transform_entrance, transform_path,
-                        transform_place)
+from .transform import (FeatureRecord, PlaceRecord, normalise_name, transform_elevator, transform_entrance,
+                        transform_path, transform_place)
 
 logger = logging.getLogger(__name__)
 
@@ -202,14 +202,43 @@ def _protected(feature: AccessibilityFeature) -> bool:
 
 
 # --------------------------------------------------------------------------- entrances
+def _building_at(area, point):
+    return (Building.objects.filter(coverage_area=area, is_archived=False)
+            .filter(Q(footprint__isnull=False) & Q(dwithin_m("footprint", point, ENTRANCE_MATCH_RADIUS_M)))
+            .annotate(d=distance_m("footprint", point)).order_by("d").first())
+
+
+def _apply_lift(building, rec: FeatureRecord, counts):
+    feature = AccessibilityFeature.objects.filter(building=building, entrance=None, feature_type=rec.feature_type).first()
+    if feature and _protected(feature):
+        counts["locked"] += 1
+        return
+    if feature is None:
+        feature = AccessibilityFeature(building=building, entrance=None, feature_type=rec.feature_type,
+                                       source=DataSource.OSM)
+    feature.value_state, feature.verification_status, feature.source = rec.value_state, VerificationStatus.UNVERIFIED, DataSource.OSM
+    feature.save()
+    if not feature.evidence.filter(source_reference=rec.source_reference).exists():
+        AccessibilityEvidence.objects.create(feature=feature, evidence_type=EvidenceType.OSM_TAG, source=DataSource.OSM,
+                                             source_reference=rec.source_reference)
+    counts["lifts"] += 1
+
+
 def _import_entrances(area, run, elements, counts):
     for el in elements:
+        lift = transform_elevator(el)
+        if lift:
+            point, rec = lift
+            building = _building_at(area, point)
+            if building is None:
+                counts["lifts_unmatched"] += 1
+            else:
+                _apply_lift(building, rec, counts)
+            continue
         rec = transform_entrance(el)
         if rec is None:
             continue
-        building = (Building.objects.filter(coverage_area=area, is_archived=False)
-                    .filter(Q(footprint__isnull=False) & Q(dwithin_m("footprint", rec.location, ENTRANCE_MATCH_RADIUS_M)))
-                    .annotate(d=distance_m("footprint", rec.location)).order_by("d").first())
+        building = _building_at(area, rec.location)
         if building is None:
             counts["entrances_unmatched"] += 1
             continue

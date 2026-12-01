@@ -26,6 +26,7 @@ export function HomePage() {
   const [locate, setLocate] = useState<LocateState>({ kind: 'idle' })
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
+  const [knownOnly, setKnownOnly] = useState(false)
   const [markerStatus, setMarkerStatus] = useState<MarkerStatus | null>(null)
   const onMarkerStatus = useCallback((s: MarkerStatus) => setMarkerStatus(s), [])
   const navigate = useNavigate()
@@ -118,6 +119,11 @@ export function HomePage() {
           </div>
         )}
 
+        <label className="-mt-2 flex min-h-11 items-center gap-3 text-[15px]">
+          <input type="checkbox" checked={knownOnly} onChange={(e) => setKnownOnly(e.target.checked)} className="size-5 accent-brand-600" />
+          Only show places with known access
+        </label>
+
         <div>
           <button type="button" onClick={handleLocate} disabled={locate.kind === 'locating'} className="btn-secondary w-full">
             {locate.kind === 'locating' ? (
@@ -189,7 +195,7 @@ export function HomePage() {
       <section aria-label="Map" className="relative order-1 h-[48dvh] min-h-[320px] border-b border-neutral-200 lg:order-2 lg:h-auto lg:border-b-0">
         <div className="absolute inset-0">
           <NairobiMap areas={areas.data ?? []} focus={focus} userFix={userFix} category={category || undefined}
-            onMarkerStatus={onMarkerStatus} />
+            knownOnly={knownOnly} onMarkerStatus={onMarkerStatus} />
         </div>
         <div className="pointer-events-none absolute inset-x-3 bottom-7 z-[500] flex flex-col items-start gap-2 sm:inset-x-auto sm:right-3 sm:items-end">
           <div aria-live="polite" className="pointer-events-auto rounded-lg bg-white/95 px-3 py-2 text-sm text-neutral-800 shadow-[var(--shadow-float)]">
@@ -198,7 +204,9 @@ export function HomePage() {
             ) : markerStatus?.error ? (
               'Buildings could not be loaded'
             ) : markerStatus ? (
-              `${markerStatus.count} building${markerStatus.count === 1 ? '' : 's'} in view${markerStatus.truncated ? ' (showing the first 400 — zoom in for all)' : ''}`
+              knownOnly
+                ? `${markerStatus.count} place${markerStatus.count === 1 ? '' : 's'} with known access in view`
+                : `${markerStatus.count} place${markerStatus.count === 1 ? '' : 's'} in view · ${markerStatus.knownCount} with known access${markerStatus.truncated ? ' (first 400 shown — zoom in)' : ''}`
             ) : null}
           </div>
           <ul aria-label="Map key" className="pointer-events-auto flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-white/95 px-3 py-2 text-xs text-neutral-800 shadow-[var(--shadow-float)]">

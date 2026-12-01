@@ -23,6 +23,7 @@ class BuildingQuerySerializer(serializers.Serializer):
     lat = serializers.FloatField(required=False, min_value=KENYA_BBOX["min_lat"], max_value=KENYA_BBOX["max_lat"])
     lng = serializers.FloatField(required=False, min_value=KENYA_BBOX["min_lng"], max_value=KENYA_BBOX["max_lng"])
     radius = serializers.IntegerField(required=False, min_value=50, max_value=5000, default=1500)
+    known = serializers.BooleanField(required=False, default=False)
 
     def validate(self, attrs):
         if ("lat" in attrs) != ("lng" in attrs):
@@ -33,6 +34,8 @@ class BuildingQuerySerializer(serializers.Serializer):
 class BBoxSerializer(serializers.Serializer):
     bbox = serializers.CharField()
     category = serializers.ChoiceField(choices=BuildingCategory.choices, required=False)
+    known = serializers.BooleanField(required=False, default=False,
+                                     help_text="Only places whose step-free entrance is recorded (yes/partly/no).")
 
     MAX_SPAN_DEG = 0.25  # about 28 km; larger requests should zoom in
 

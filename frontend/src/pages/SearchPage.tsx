@@ -11,6 +11,7 @@ export function SearchPage() {
   const q = params.get('q') ?? ''
   const category = params.get('category') ?? ''
   const near = params.get('near') === '1'
+  const known = params.get('known') === '1'
 
   const [draft, setDraft] = useState(q)
   const [fix, setFix] = useState<GeoFix | null>(null)
@@ -39,7 +40,7 @@ export function SearchPage() {
 
   const searchReady = !near || !!fix
   const results = useBuildingSearch(
-    { q: q || undefined, category: category || undefined, lat: near ? fix?.lat : undefined, lng: near ? fix?.lng : undefined },
+    { q: q || undefined, category: category || undefined, known: known ? 'true' : undefined, lat: near ? fix?.lat : undefined, lng: near ? fix?.lng : undefined },
     searchReady,
   )
   const items = results.data?.pages.flatMap((p) => p.results) ?? []
@@ -56,7 +57,7 @@ export function SearchPage() {
     update({ q: draft.trim() })
   }
 
-  const describing = [q && `“${q}”`, category && categories.data?.find((c) => c.value === category)?.label, near && 'near you']
+  const describing = [q && `“${q}”`, category && categories.data?.find((c) => c.value === category)?.label, near && 'near you', known && 'known access only']
     .filter(Boolean)
     .join(' · ')
 
@@ -108,7 +109,11 @@ export function SearchPage() {
             {geoState.busy ? <LoaderCircle className="size-5 animate-spin" aria-hidden="true" /> : <Crosshair className="size-5" aria-hidden="true" />}
             {near ? 'Near me (on)' : 'Near me'}
           </button>
-          {(q || category || near) && (
+          <label className="flex min-h-12 items-center gap-2 text-[15px]">
+            <input type="checkbox" checked={known} onChange={(e) => update({ known: e.target.checked ? '1' : '' })} className="size-5 accent-brand-600" />
+            Only known access
+          </label>
+          {(q || category || near || known) && (
             <button type="button" onClick={() => setParams({}, { replace: true })} className="btn text-neutral-700 hover:bg-neutral-100">
               <X className="size-5" aria-hidden="true" /> Clear
             </button>

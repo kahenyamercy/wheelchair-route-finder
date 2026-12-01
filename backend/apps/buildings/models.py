@@ -28,6 +28,9 @@ class BuildingCategory(models.TextChoices):
     HOTEL = "hotel", "Hotel"
     OFFICE = "office", "Office building"
     LIBRARY = "library", "Library or museum"
+    FOOD = "food", "Restaurant or café"
+    SHOP = "shop", "Shop"
+    TOILETS = "toilets", "Public toilet"
     OTHER = "other", "Other"
 
 

@@ -103,6 +103,7 @@ export interface Marker {
 export interface SearchParams {
   q?: string
   category?: string
+  known?: string
   lat?: number
   lng?: number
 }
@@ -142,11 +143,11 @@ export function useCategories() {
   })
 }
 
-export function useMarkers(bbox: string | null, category?: string) {
+export function useMarkers(bbox: string | null, category?: string, known = false) {
   return useQuery({
-    queryKey: ['markers', bbox, category],
-    queryFn: () => apiFetch<{ count: number; truncated: boolean; results: Marker[] }>(
-      `/buildings/map/?${toQuery({ bbox: bbox ?? '', category })}`,
+    queryKey: ['markers', bbox, category, known],
+    queryFn: () => apiFetch<{ count: number; known_count: number; truncated: boolean; results: Marker[] }>(
+      `/buildings/map/?${toQuery({ bbox: bbox ?? '', category, known: known ? 'true' : undefined })}`,
     ),
     enabled: !!bbox,
     placeholderData: keepPreviousData,

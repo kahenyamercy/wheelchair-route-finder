@@ -153,3 +153,32 @@ describe('Reviewing visitor answers', () => {
     act(() => {})
   })
 })
+
+describe('One-tap rating', () => {
+  it('sends a single step-free answer as a quick rating', async () => {
+    const UNRATED = { ...DETAIL, access: { ...DETAIL.access, step_free_entrance: { value: 'unknown', verification: 'unknown' } } }
+    const calls = server(USER, (url) => url.endsWith('/buildings/b1/') ? { body: UNRATED }
+      : url.endsWith('/contributions/') ? { status: 201, body: { id: 'c1' } } : undefined)
+    renderRoute('/buildings/b1')
+    expect(await screen.findByRole('heading', { name: 'Do you know this place? Rate it in one tap' })).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('group', { name: 'Rate the way in' })).getByRole('button', { name: /Partly/ }))
+    expect(await screen.findByText(/A moderator will check your rating/)).toBeInTheDocument()
+    const fd = calls.find((c) => c.url.endsWith('/contributions/'))!.init!.body as FormData
+    expect(JSON.parse(fd.get('answers') as string)).toEqual({ step_free_entrance: 'limited' })
+    expect(fd.get('note')).toBe('Quick rating')
+  })
+
+  it('sends visitors to sign in and back to the rating', async () => {
+    mockFetch((url) => url.endsWith('/buildings/b1/') ? { body: DETAIL } : url.endsWith('/auth/refresh/') ? { status: 401, body: {} } : undefined)
+    renderRoute('/buildings/b1')
+    await userEvent.click(await screen.findByRole('button', { name: /Yes/ }))
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  it('asks to confirm when the place is already rated', async () => {
+    server(USER, (url) => url.endsWith('/buildings/b1/')
+      ? { body: { ...DETAIL, access: { ...DETAIL.access, step_free_entrance: { value: 'yes', verification: 'unverified' } } } } : undefined)
+    renderRoute('/buildings/b1')
+    expect(await screen.findByRole('heading', { name: 'Been here recently? Confirm or correct' })).toBeInTheDocument()
+  })
+})

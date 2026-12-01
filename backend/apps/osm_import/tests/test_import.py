@@ -278,3 +278,80 @@ def test_client_handles_timeouts_and_bad_bodies():
     client, _, _ = make_client([_resp(400, {"elements": []})])
     with pytest.raises(OverpassError, match="rejected"):
         client.query("q")
+
+
+# ------------------------------------------------------------------ places already rated on OSM / Wheelmap
+RATED = [
+    # A cafe rated on Wheelmap (stored in OSM as wheelchair=limited)
+    {"type": "node", "id": 6001, "lat": -1.2858, "lon": 36.8245,
+     "tags": {"amenity": "cafe", "name": "Test Corner Cafe", "wheelchair": "limited",
+              "wheelchair:description": "One small step at the door"}},
+    # An unnamed public toilet with an accessible cubicle
+    {"type": "node", "id": 6002, "lat": -1.2862, "lon": 36.8241,
+     "tags": {"amenity": "toilets", "wheelchair": "yes"}},
+    # A shop rated "no"
+    {"type": "node", "id": 6003, "lat": -1.2866, "lon": 36.8237,
+     "tags": {"shop": "clothes", "name": "Test Outfitters", "wheelchair": "no"}},
+]
+LIFTS = [
+    {"type": "node", "id": 7001, "lat": -1.2879, "lon": 36.8231, "tags": {"highway": "elevator"}},       # inside hospital
+    {"type": "node", "id": 7002, "lat": -1.2700, "lon": 36.8000, "tags": {"highway": "elevator"}},       # no building
+]
+
+
+def test_places_already_rated_in_osm_are_imported(cbd):
+    run_import(cbd, client=FakeClient(places=PLACES + RATED))
+    cafe = Building.objects.get(osm_id=6001)
+    assert cafe.category == "food"
+    sf = cafe.features.get(feature_type="step_free_entrance", entrance=None)
+    assert (sf.value_state, sf.verification_status) == ("limited", "unverified")
+    assert sf.text_value == "One small step at the door"
+
+    toilet = Building.objects.get(osm_id=6002)
+    assert toilet.name == "Public toilet" and toilet.category == "toilets"
+    assert toilet.features.get(feature_type="accessible_toilet", entrance=None).value_state == "yes"
+
+    shop = Building.objects.get(osm_id=6003)
+    assert shop.category == "shop"
+    assert shop.features.get(feature_type="step_free_entrance", entrance=None).value_state == "no"
+
+
+def test_mapped_lifts_inside_buildings_are_recorded(cbd):
+    run = run_import(cbd, client=FakeClient(entrances=ENTRANCES + LIFTS))
+    lift = Building.objects.get(osm_id=1001).features.get(feature_type="elevator", entrance=None)
+    assert (lift.value_state, lift.verification_status, lift.source) == ("yes", "unverified", "osm")
+    assert lift.evidence.get().source_reference == "highway=elevator on node/7001"
+    assert run.status == "succeeded"
+    # Re-import keeps it, without duplicating evidence
+    run_import(cbd, client=FakeClient(entrances=ENTRANCES + LIFTS))
+    lift.refresh_from_db()
+    assert lift.value_state == "yes" and lift.evidence.count() == 1
+
+
+def test_lift_tagged_not_wheelchair_usable(cbd):
+    unusable = [{**LIFTS[0], "tags": {"highway": "elevator", "wheelchair": "no"}}]
+    run_import(cbd, client=FakeClient(entrances=unusable))
+    assert Building.objects.get(osm_id=1001).features.get(feature_type="elevator", entrance=None).value_state == "no"
+
+
+def test_checked_lift_is_not_overwritten_by_osm(cbd):
+    run_import(cbd, client=FakeClient())
+    lift = Building.objects.get(osm_id=1001).features.get(feature_type="elevator", entrance=None)
+    lift.value_state, lift.verification_status, lift.source, lift.last_verified_at = "no", "verified", "admin_survey", timezone.now()
+    lift.save()
+    run_import(cbd, client=FakeClient(entrances=ENTRANCES + LIFTS))
+    lift.refresh_from_db()
+    assert (lift.value_state, lift.verification_status) == ("no", "verified")
+
+
+def test_query_asks_for_all_rated_places_toilets_and_lifts():
+    from apps.osm_import.overpass import entrances_query, places_query
+    q = places_query("1 2 3 4 5 6")
+    assert 'nwr["wheelchair"]["name"]' in q and 'nwr["amenity"="toilets"]' in q
+    assert 'node["highway"="elevator"]' in entrances_query("1 2 3 4 5 6")
+
+
+@pytest.mark.parametrize("tags,expected", [({"amenity": "fast_food"}, "food"), ({"shop": "hardware"}, "shop"),
+                                           ({"amenity": "toilets"}, "toilets"), ({"shop": "mall"}, "shopping")])
+def test_new_categories(tags, expected):
+    assert categorise(tags) == expected

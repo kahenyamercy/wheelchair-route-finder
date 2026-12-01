@@ -5,9 +5,9 @@ import { AREAS, mockFetch, renderRoute } from '../test/utils'
 
 // Leaflet needs real layout; the map itself is covered by browser checks. Here we
 // record what the page passes to it.
-const mapProps: { areas?: unknown[]; userFix?: unknown; category?: string }[] = []
+const mapProps: { areas?: unknown[]; userFix?: unknown; category?: string; knownOnly?: boolean }[] = []
 vi.mock('../components/map/NairobiMap', () => ({
-  NairobiMap: (props: { areas: unknown[]; userFix?: unknown; category?: string }) => {
+  NairobiMap: (props: { areas: unknown[]; userFix?: unknown; category?: string; knownOnly?: boolean }) => {
     mapProps.push(props)
     return <div data-testid="map">{props.areas.length} areas</div>
   },
@@ -73,6 +73,13 @@ describe('HomePage', () => {
     expect(chip).toHaveAttribute('aria-pressed', 'true')
     expect(mapProps.at(-1)).toMatchObject({ category: 'hospital' })
     expect(screen.getByRole('link', { name: /see these as a list/i })).toHaveAttribute('href', '/search?category=hospital')
+  })
+
+  it('can show only places with known access', async () => {
+    mockFetch(healthy)
+    renderRoute('/')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Only show places with known access' }))
+    expect(mapProps.at(-1)).toMatchObject({ knownOnly: true })
   })
 
   it('shows a text map key for marker symbols', () => {

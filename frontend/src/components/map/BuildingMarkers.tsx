@@ -39,19 +39,20 @@ function bboxOf(map: L.Map): string | null {
 export interface MarkerStatus {
   zoomedOut: boolean
   count: number
+  knownCount: number
   truncated: boolean
   loading: boolean
   error: boolean
 }
 
-export function BuildingMarkers({ category, onStatus }: { category?: string; onStatus?: (s: MarkerStatus) => void }) {
+export function BuildingMarkers({ category, known = false, onStatus }: { category?: string; known?: boolean; onStatus?: (s: MarkerStatus) => void }) {
   const map = useMap()
   const [bbox, setBbox] = useState<string | null>(() => bboxOf(map))
   useMapEvents({ moveend: () => setBbox(bboxOf(map)) })
-  const { data, isFetching, isError } = useMarkers(bbox, category)
+  const { data, isFetching, isError } = useMarkers(bbox, category, known)
 
   useEffect(() => {
-    onStatus?.({ zoomedOut: bbox === null, count: data?.count ?? 0, truncated: !!data?.truncated, loading: isFetching, error: isError })
+    onStatus?.({ zoomedOut: bbox === null, count: data?.count ?? 0, knownCount: data?.known_count ?? 0, truncated: !!data?.truncated, loading: isFetching, error: isError })
   }, [bbox, data, isFetching, isError, onStatus])
 
   const markers = useMemo(() => (bbox ? data?.results ?? [] : []), [bbox, data])
@@ -76,6 +77,11 @@ export function BuildingMarkers({ category, onStatus }: { category?: string; onS
             <Link to={`/buildings/${m.id}`} className="mt-2 inline-block font-semibold text-brand-700 underline">
               View accessibility details
             </Link>
+            {m.step_free === 'unknown' && (
+              <Link to={`/buildings/${m.id}#rate`} className="mt-1 block font-semibold text-accent-700 underline">
+                Know this place? Rate it
+              </Link>
+            )}
           </Popup>
         </Marker>
       ))}

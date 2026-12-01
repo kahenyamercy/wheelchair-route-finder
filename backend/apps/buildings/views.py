@@ -4,7 +4,7 @@ import re
 
 from django.contrib.gis.geos import Polygon
 from django.contrib.postgres.search import SearchQuery, SearchRank
-from django.db.models import Count, F, OuterRef, Prefetch, Q, Subquery
+from django.db.models import Case, Count, F, IntegerField, OuterRef, Prefetch, Q, Subquery, When
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics
@@ -86,7 +86,10 @@ class BuildingListView(generics.ListAPIView):
             else:
                 qs = qs.filter(match)
 
-        return with_access_summary(qs).order_by(*order, "id")
+        qs = with_access_summary(qs)
+        if p.get("known"):
+            qs = qs.filter(step_free_value__in=[TriState.YES, TriState.NO, TriState.LIMITED])
+        return qs.order_by(*order, "id")
 
 
 class BuildingDetailView(generics.RetrieveAPIView):
@@ -142,10 +145,17 @@ class BuildingMarkersView(APIView):
             qs = qs.filter(category=params.validated_data["category"])
         step_free = AccessibilityFeature.objects.filter(building=OuterRef("pk"), entrance__isnull=True,
                                                         feature_type=FeatureType.STEP_FREE_ENTRANCE)
-        qs = qs.annotate(step_free_value=Subquery(step_free.values("value_state")[:1])).order_by("name")
+        qs = qs.annotate(step_free_value=Subquery(step_free.values("value_state")[:1]))
+        known = Q(step_free_value__in=[TriState.YES, TriState.NO, TriState.LIMITED])
+        known_count = qs.filter(known).count()
+        if params.validated_data.get("known"):
+            qs = qs.filter(known)
+        # Rated places first, so they are never the ones cut off by the marker limit.
+        qs = qs.order_by(Case(When(known, then=0), default=1, output_field=IntegerField()), "name")
         total = qs.count()
         markers = MarkerSerializer(qs[:MAX_MARKERS], many=True).data
-        return Response({"count": total, "truncated": total > MAX_MARKERS, "results": markers})
+        return Response({"count": total, "known_count": known_count, "truncated": total > MAX_MARKERS,
+                         "results": markers})
 
 
 class CategoryListView(APIView):

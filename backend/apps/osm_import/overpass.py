@@ -92,7 +92,8 @@ def poly_filter(multipolygon) -> str:
 
 
 def places_query(poly: str) -> str:
-    """Named public-facing places. `out geom` gives building outlines; nodes come as points."""
+    """Named public-facing places, plus every place OSM already rates for wheelchair access (the data
+    Wheelmap.org shows) and all public toilets. `out geom` gives building outlines."""
     p = f'(poly:"{poly}")'
     return f"""[out:json][timeout:90];
 (
@@ -104,13 +105,20 @@ def places_query(poly: str) -> str:
   nwr["railway"="station"]["name"]{p};
   nwr["public_transport"="station"]["name"]{p};
   way["building"]["name"]{p};
+  nwr["wheelchair"]["name"]{p};
+  nwr["toilets:wheelchair"]["name"]{p};
+  nwr["amenity"="toilets"]{p};
 );
 out geom;"""
 
 
 def entrances_query(poly: str) -> str:
+    """Entrances and lifts (highway=elevator) — both are matched to building outlines."""
     return f"""[out:json][timeout:60];
-node["entrance"](poly:"{poly}");
+(
+  node["entrance"](poly:"{poly}");
+  node["highway"="elevator"](poly:"{poly}");
+);
 out;"""
 
 
