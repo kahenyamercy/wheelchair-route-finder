@@ -116,6 +116,18 @@ describe('RoutePage', () => {
     expect(screen.queryByText('Distance')).not.toBeInTheDocument()
   })
 
+  it('says plainly when the map itself has no step-free path', async () => {
+    server({ body: { id: 'r3', status: 'no_route', reason: 'no_route', message: 'No wheelchair route was found between these points with your settings.',
+      diagnosis: 'map',
+      suggestions: ['Even without any limits, the map has no step-free path between these points.', 'Footways here may be missing.'],
+      restrictions_applied: [], disclaimer: '', warnings: [], barriers: { considered: 0, avoided: [], not_avoided: [], near_route: [] } } })
+    await routeFromHereToUrlDestination()
+    await userEvent.click(screen.getByRole('button', { name: 'Find wheelchair route' }))
+    expect(await screen.findByText('The map has no step-free path.')).toBeInTheDocument()
+    expect(screen.getAllByText(/Even without any limits/)).toHaveLength(1)
+    expect(screen.getByText('Footways here may be missing.').tagName).toBe('LI')
+  })
+
   it('labels the walking comparison as a baseline only', async () => {
     server({ body: { ...OK, comparison: { available: true, label: 'Ordinary walking route — shown for comparison only. Not recommended for wheelchair use.',
       distance_m: 520, duration_s: 400, geometry: OK.route.geometry, restrictions: 'No wheelchair limits were applied and reported barriers were not avoided.',

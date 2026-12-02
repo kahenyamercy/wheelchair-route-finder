@@ -102,6 +102,8 @@ export interface RouteNoRoute extends RouteBase {
   status: 'no_route'
   reason: string
   message: string
+  /** What blocked the route: the user's own limits/barriers, or the map itself. */
+  diagnosis?: 'settings' | 'map' | null
   suggestions: string[]
 }
 

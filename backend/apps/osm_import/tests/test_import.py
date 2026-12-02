@@ -280,6 +280,37 @@ def test_client_handles_timeouts_and_bad_bodies():
         client.query("q")
 
 
+def test_client_moves_to_a_backup_server_when_the_main_one_is_busy(settings):
+    settings.OVERPASS_URL = "https://main.test/api/interpreter"
+    settings.OVERPASS_URLS = []
+    session = mock.Mock(headers={})
+    session.post.side_effect = [_resp(502), _resp(502), _resp(502), _resp(200, {"elements": [{"id": 9}]})]
+    client = OverpassClient(session=session, sleep=lambda s: None, backoff_seconds=1)
+    assert client.urls[0] == "https://main.test/api/interpreter"
+    assert "https://overpass.private.coffee/api/interpreter" in client.urls
+    assert client.query("q").elements == [{"id": 9}]
+    assert session.post.call_args_list[-1].args[0] == client.urls[1]
+
+
+def test_client_reports_every_server_when_all_fail(settings):
+    settings.OVERPASS_URLS = ["https://a.test/api", "https://b.test/api"]
+    session = mock.Mock(headers={})
+    session.post.side_effect = [_resp(502)] * 3 + [_resp(504)] * 3 + [requests.Timeout()] * 3 + [_resp(502)] * 3
+    client = OverpassClient(session=session, sleep=lambda s: None, backoff_seconds=1)
+    with pytest.raises(OverpassError) as exc:
+        client.query("q")
+    assert "a.test: HTTP 502" in str(exc.value) and "b.test: HTTP 504" in str(exc.value)
+
+
+def test_client_does_not_try_other_servers_for_a_bad_query(settings):
+    settings.OVERPASS_URLS = ["https://a.test/api", "https://b.test/api"]
+    session = mock.Mock(headers={})
+    session.post.side_effect = [_resp(400)]
+    with pytest.raises(OverpassError, match="rejected"):
+        OverpassClient(session=session, sleep=lambda s: None).query("q")
+    assert session.post.call_count == 1
+
+
 # ------------------------------------------------------------------ places already rated on OSM / Wheelmap
 RATED = [
     # A cafe rated on Wheelmap (stored in OSM as wheelchair=limited)

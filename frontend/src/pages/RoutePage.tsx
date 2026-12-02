@@ -226,10 +226,16 @@ function RouteResultPanel({ result, onStartNavigation }: { result: RouteResult; 
       <div className="card p-5">
         <h2 className="text-2xl">No suitable wheelchair route found</h2>
         <p className="mt-2 text-neutral-800">{result.message}</p>
+        {result.diagnosis && (
+          <p className="mt-3 rounded-lg bg-info-50 p-3 text-[15px] text-info-800">
+            <span className="font-semibold">{result.diagnosis === 'settings' ? 'Your limits blocked it. ' : 'The map has no step-free path. '}</span>
+            {result.suggestions[0]}
+          </p>
+        )}
         <p className="mt-2 text-sm text-neutral-700">We do not switch to ordinary walking directions, because they may include steps or kerbs you cannot use.</p>
         <h3 className="mt-4 text-lg">You could try</h3>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px] text-neutral-800">
-          {result.suggestions.map((s) => <li key={s}>{s}</li>)}
+          {(result.diagnosis ? result.suggestions.slice(1) : result.suggestions).map((s) => <li key={s}>{s}</li>)}
         </ul>
         <WarningList warnings={result.warnings} />
       </div>

@@ -213,9 +213,38 @@ def test_no_route_is_explained_and_never_falls_back(api, exc, reason, coverage_a
                                          "preferences": {"maximum_incline": "3"}}, format="json").json()
     assert body["status"] == "no_route" and body["reason"] == reason
     assert "route" not in body
-    assert [p for p, _ in fake.calls] == ["wheelchair"]           # no walking fallback, not even for comparison
+    # No walking fallback, not even for comparison. A no-route may trigger one diagnostic wheelchair
+    # request without personal limits, but its route is never returned.
+    assert {p for p, _ in fake.calls} == {"wheelchair"}
+    assert len(fake.calls) == (2 if reason == "no_route" else 1)
     assert any("slope limit is 3%" in s for s in body["suggestions"])
     assert RouteRequest.objects.get(id=body["id"]).status == "no_route"
+
+
+@pytest.mark.parametrize("probe,diagnosis,text", [
+    (None, "settings", "A step-free route does exist"),          # FakeORS default: the probe succeeds
+    (ORSNoRoute("no", 2009, 404), "map", "no step-free path"),
+    (ORSQuota("q", None, 429), None, None),
+])
+def test_no_route_says_whether_settings_or_the_map_blocked_it(api, coverage_areas, probe, diagnosis, text):
+    fake = FakeORS([ORSNoRoute("no", 2009, 404)] + ([probe] if probe else []))
+    with mock.patch("apps.routing.service.ORSClient", return_value=fake):
+        body = api.post("/api/routes/", {"origin": ORIGIN, "destination": DEST,
+                                         "preferences": {"maximum_incline": "3"}}, format="json").json()
+    assert body["status"] == "no_route" and body["diagnosis"] == diagnosis and "route" not in body
+    probe_options = fake.calls[1][1]["options"]
+    assert probe_options == {"avoid_features": ["steps", "ferries"]}     # steps still avoided, limits dropped
+    if text:
+        assert text in body["suggestions"][0]
+
+
+def test_no_route_without_limits_skips_the_probe(api, coverage_areas):
+    fake = FakeORS([ORSNoRoute("no", 2009, 404)])
+    with mock.patch("apps.routing.service.ORSClient", return_value=fake):
+        body = api.post("/api/routes/", {"origin": ORIGIN, "destination": DEST,
+                                         "preferences": {"maximum_incline": "any", "maximum_sloped_kerb": "any"}},
+                        format="json").json()
+    assert body["diagnosis"] == "map" and len(fake.calls) == 1
 
 
 @pytest.mark.parametrize("exc,status,code", [(ORSQuota("q", None, 429), 502, "routing_quota"),

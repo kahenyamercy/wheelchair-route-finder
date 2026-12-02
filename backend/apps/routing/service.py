@@ -236,9 +236,11 @@ def plan_route(origin: Point, destination: Point, prefs: Prefs, user=None, compa
         record.status = RouteStatus.NO_ROUTE
         record.barriers_not_avoided = len(not_avoided)
         _save(record, warnings)
+        diagnosis = _diagnose(client, base_body, options) if isinstance(exc, ORSNoRoute) else None
         return Outcome(RouteStatus.NO_ROUTE, 200, {
             "id": str(record.id), "status": "no_route", "reason": exc.kind, "message": exc.user_message,
-            "suggestions": _suggestions(prefs, exc, bool(avoided)),
+            "diagnosis": diagnosis,
+            "suggestions": _diagnosis_text(diagnosis) + _suggestions(prefs, exc, bool(avoided)),
             "restrictions_applied": prefs.describe(), "disclaimer": DISCLAIMER,
             "barriers": {"considered": len(barriers), "avoided": [_barrier_dict(b) for b in avoided],
                          "not_avoided": [_barrier_dict(b) for b in not_avoided], "near_route": []},
@@ -312,6 +314,36 @@ def _near(barrier, route2d) -> bool:
     geom = barrier.affected_geometry or barrier.reported_location
     metric_route = route2d.transform(METRIC_SRID, clone=True)
     return geom.transform(METRIC_SRID, clone=True).distance(metric_route) <= NEAR_ROUTE_M
+
+
+def _diagnose(client, base_body, options) -> str | None:
+    """Why was there no route? One extra wheelchair request with only steps avoided (no personal
+    limits, no barrier areas). Its route is never shown: it only tells the user what blocked them.
+
+    "settings": a step-free route exists, but not within the user's limits or around reported barriers.
+    "map": even then nothing connects, so the place is probably reachable only by steps, a gate, or a
+           path missing from OpenStreetMap.
+    """
+    if "profile_params" not in options and "avoid_polygons" not in options:
+        return "map"
+    try:
+        _call(client, "wheelchair", {**base_body, "options": {"avoid_features": ["steps", "ferries"]}})
+    except ORSNoRoute:
+        return "map"
+    except ORSError:
+        return None
+    return "settings"
+
+
+def _diagnosis_text(diagnosis: str | None) -> list[str]:
+    if diagnosis == "settings":
+        return [("A step-free route does exist, but not within your limits or around the reported barriers. "
+                 "Only relax a limit if that is safe for you.")]
+    if diagnosis == "map":
+        return [("Even without any limits, the map has no step-free path between these points. The place may "
+                 "only be reachable by steps, through a gate, or by a path missing from OpenStreetMap. Try a point "
+                 "on the nearest street.")]
+    return []
 
 
 def _suggestions(prefs: Prefs, exc, had_avoid_areas: bool) -> list[str]:
