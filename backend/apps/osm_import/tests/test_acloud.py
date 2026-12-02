@@ -123,3 +123,10 @@ def test_command_reports_without_writing(cbd, settings, monkeypatch, capsys):
     assert "places we don't have at all: 1" in out
     assert "Run `python manage.py import_osm" in out and "Nothing was changed" in out
     assert Building.objects.count() == before
+
+
+def test_name_matching_rejects_shops_inside_a_mall():
+    from apps.osm_import.acloud import _same_name
+    assert _same_name("Hilton Nairobi", "Hilton")
+    assert _same_name("Khoja Mosque", "KHOJA MOSQUE")
+    assert not _same_name("Sarit Centre", "CBA Loop Store, Sarit Centre")

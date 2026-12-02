@@ -355,3 +355,34 @@ def test_query_asks_for_all_rated_places_toilets_and_lifts():
                                            ({"amenity": "toilets"}, "toilets"), ({"shop": "mall"}, "shopping")])
 def test_new_categories(tags, expected):
     assert categorise(tags) == expected
+
+
+def _outline(osm_id, name, lon, lat, **tags):
+    d = 0.0003
+    ring = [{"lon": lon - d, "lat": lat - d}, {"lon": lon + d, "lat": lat - d}, {"lon": lon + d, "lat": lat + d},
+            {"lon": lon - d, "lat": lat + d}, {"lon": lon - d, "lat": lat - d}]
+    return {"type": "way", "id": osm_id, "geometry": ring,
+            "bounds": {"minlat": lat - d, "minlon": lon - d, "maxlat": lat + d, "maxlon": lon + d},
+            "tags": {"building": "yes", "amenity": "place_of_worship", "name": name, **tags}}
+
+
+def test_rating_on_a_duplicate_point_is_kept(cbd):
+    """Wheelmap often rates the point, while OSM also has an unrated outline with the same name."""
+    places = [
+        _outline(7001, "Khoja Mosque", 36.8240, -1.2840),
+        {"type": "node", "id": 7002, "lat": -1.2840, "lon": 36.8240,
+         "tags": {"amenity": "place_of_worship", "name": "Khoja Mosque", "wheelchair": "yes"}},
+        # The outline's own answer always wins over the point.
+        _outline(7003, "Hilltop Church", 36.8260, -1.2850, wheelchair="no"),
+        {"type": "node", "id": 7004, "lat": -1.2850, "lon": 36.8260,
+         "tags": {"amenity": "place_of_worship", "name": "Hilltop Church", "wheelchair": "yes"}},
+    ]
+    run = run_import(cbd, client=FakeClient(places=places))
+    assert Building.objects.filter(name="Khoja Mosque").count() == 1
+    mosque = Building.objects.get(osm_id=7001)
+    sf = mosque.features.get(feature_type="step_free_entrance", entrance=None)
+    assert (sf.value_state, sf.verification_status) == ("yes", "unverified")
+    assert "node/7002" in sf.evidence.get().source_reference
+    church = Building.objects.get(osm_id=7003)
+    assert church.features.get(feature_type="step_free_entrance", entrance=None).value_state == "no"
+    assert run.skipped_count == 2

@@ -60,3 +60,8 @@ The first run reported 10 "new" ratings in Nairobi CBD and Westlands. Looking cl
 - The first checker matched a rating to the *nearest* building, which was wrong (a rated mall was matched to a bank inside it) and counted places listed twice. It now matches only by OpenStreetMap ID or a similar name within 60 m, skips duplicates, and says when everything comes from OpenStreetMap.
 
 Conclusion so far: accessibility.cloud does not add data for these areas beyond OpenStreetMap. Re-run the OSM import, then the check; build an importer only if real non-OSM ratings remain.
+
+### Second run, and an importer bug it exposed
+After a successful CBD re-import, CBD went from 5 missing ratings to 2 (Khoja Mosque, Hilton). Khoja Mosque was in our database *without* its rating, which exposed a bug: when OSM has both an outline and a point for the same place, the importer kept the outline and dropped the point, **including the point's Wheelmap rating**. The importer now merges a duplicate point's answers into the outline (the outline's own answers always win). The checker also no longer matches a mall's rating to a shop inside it.
+
+So accessibility.cloud was useful even though it adds no new source for Nairobi: comparing against it found a real data-loss bug.

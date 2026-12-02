@@ -92,27 +92,43 @@ def _import_places(area, run, elements, counts):
     # Ways/relations first, so a node for the same place (e.g. an amenity point inside the
     # building outline) is recognised as a duplicate rather than imported twice.
     records.sort(key=lambda r: r.osm_type == "node")
-    seen_names: list[PlaceRecord] = []
+    kept: list[PlaceRecord] = []
     for rec in records:
-        if rec.osm_type == "node" and _is_duplicate_node(rec, seen_names):
+        original = _duplicate_of(rec, kept) if rec.osm_type == "node" else None
+        if original is not None:
+            # Wheelmap often stores the rating on the point, not the outline: keep it.
+            counts["merged_ratings"] += _merge_features(original, rec)
             counts["skipped"] += 1
             counts["duplicate_nodes"] += 1
             continue
+        kept.append(rec)
+    for rec in kept:
         _upsert_building(area, run, rec, counts)
-        seen_names.append(rec)
 
 
-def _is_duplicate_node(rec: PlaceRecord, earlier: list[PlaceRecord]) -> bool:
+def _merge_features(target: PlaceRecord, extra: PlaceRecord) -> int:
+    """Copy answers the duplicate point has and the outline lacks. Never overrides the outline."""
+    have = {f.feature_type for f in target.features if f.value_state != TriState.UNKNOWN}
+    added = 0
+    for f in extra.features:
+        if f.value_state != TriState.UNKNOWN and f.feature_type not in have:
+            target.features = [x for x in target.features if x.feature_type != f.feature_type] + [f]
+            have.add(f.feature_type)
+            added += 1
+    return added
+
+
+def _duplicate_of(rec: PlaceRecord, earlier: list[PlaceRecord]) -> PlaceRecord | None:
+    """The outline this point duplicates (same name, inside or within ~100 m), if any."""
     key = normalise_name(rec.name)
     for other in earlier:
         if other.osm_type == "node" or normalise_name(other.name) != key:
             continue
         if other.footprint is not None and other.footprint.intersects(rec.location):
-            return True
-        # Rough check in degrees first (cheap), then the true metric check.
-        if other.location.distance(rec.location) < 0.001:
-            return True
-    return False
+            return other
+        if other.location.distance(rec.location) < 0.001:  # degrees, roughly 100 m here
+            return other
+    return None
 
 
 def _upsert_building(area, run, rec: PlaceRecord, counts):

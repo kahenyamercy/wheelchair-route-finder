@@ -124,9 +124,10 @@ def _tokens(name: str) -> set[str]:
 
 
 def _same_name(a: str, b: str) -> bool:
-    """Loose name match: one name's words are all in the other ("Hilton Nairobi" ~ "Hilton")."""
+    """Same place name, allowing one extra word ("Hilton Nairobi Hotel" ~ "Hilton Hotel"), but not a
+    shop inside a mall ("CBA Loop Store, Sarit Centre" is not "Sarit Centre")."""
     ta, tb = _tokens(a), _tokens(b)
-    return bool(ta and tb) and (ta <= tb or tb <= ta)
+    return bool(ta and tb) and (ta <= tb or tb <= ta) and abs(len(ta) - len(tb)) <= 1
 
 
 def _place_name(props) -> str:
