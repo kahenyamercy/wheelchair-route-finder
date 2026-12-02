@@ -106,7 +106,7 @@ and add that origin to `CORS_ALLOWED_ORIGINS` in `backend/.env`. (Browsers only 
 ### 4. Tests
 
 ```bash
-cd backend && pytest            # 219 tests, needs the database running
+cd backend && pytest            # 220 tests, needs the database running
 cd frontend && npm test         # 74 tests
 cd frontend && npm run build    # type-check + production build
 ```

@@ -31,7 +31,8 @@ USER_AGENT = "WheelchairRouteFinder-Nairobi/0.4 (university project; accessibili
 MAX_RADIUS_M = 10_000  # API limit for `accuracy`
 PAGE_SIZE = 1000  # API limit for `limit`
 MAX_PAGES = 10
-MATCH_RADIUS_M = 30
+MATCH_RADIUS_M = 60
+STOPWORDS = {"the", "nairobi", "ltd", "limited", "kenya", "and", "of", "&"}
 OSM_ID = re.compile(r"(node|way|relation)\D{0,3}(\d+)", re.IGNORECASE)
 KNOWN = [TriState.YES, TriState.NO, TriState.LIMITED]
 
@@ -100,6 +101,7 @@ class AreaReport:
     already_known: int = 0  # we already have a step-free answer for this place
     fills_gap: int = 0  # matches a place we have, whose way in is still unknown
     new_place: int = 0  # no matching place in our database
+    duplicates: int = 0
     by_source: Counter = field(default_factory=Counter)
     licences: set = field(default_factory=set)
     examples: list = field(default_factory=list)
@@ -117,13 +119,43 @@ def _source_label(props, related) -> tuple[str, str | None]:
     return name, lic.get("shortName") or lic.get("name")
 
 
+def _tokens(name: str) -> set[str]:
+    return {t for t in re.findall(r"[a-z0-9]+", (name or "").lower()) if t not in STOPWORDS}
+
+
+def _same_name(a: str, b: str) -> bool:
+    """Loose name match: one name's words are all in the other ("Hilton Nairobi" ~ "Hilton")."""
+    ta, tb = _tokens(a), _tokens(b)
+    return bool(ta and tb) and (ta <= tb or tb <= ta)
+
+
+def _place_name(props) -> str:
+    name = props.get("name") or ""
+    if isinstance(name, dict):
+        name = name.get("en") or next(iter(name.values()), "")
+    return str(name)
+
+
 def _match(props, point) -> Building | None:
+    """Same OSM object, or a nearby place with the same name. Never just "the nearest building":
+    a rated mall says nothing about the bank inside it."""
     m = OSM_ID.search(str(props.get("originalId") or ""))
     if m:
         b = Building.objects.filter(osm_type=m.group(1).lower(), osm_id=int(m.group(2))).first()
         if b:
             return b
-    return Building.objects.filter(dwithin_m("location", point, MATCH_RADIUS_M), is_archived=False).first()
+    name = _place_name(props)
+    for b in Building.objects.filter(dwithin_m("location", point, MATCH_RADIUS_M), is_archived=False):
+        if _same_name(name, b.name):
+            return b
+    return None
+
+
+def _dedupe_key(props, point):
+    m = OSM_ID.search(str(props.get("originalId") or ""))
+    if m:
+        return ("osm", m.group(1).lower(), m.group(2))
+    return ("name", " ".join(sorted(_tokens(_place_name(props)))), round(point.y, 3), round(point.x, 3))
 
 
 def _has_known_step_free(b: Building) -> bool:
@@ -136,6 +168,7 @@ def analyse_area(area, client: AccessibilityCloudClient) -> AreaReport:
     lat, lng, radius, capped = search_circle(area.boundary)
     features, related = client.places_near(lat, lng, radius)
     report = AreaReport(name=area.name, radius_m=radius, radius_capped=capped)
+    seen = set()
     for f in features:
         coords = (f.get("geometry") or {}).get("coordinates") or []
         if len(coords) != 2:
@@ -143,8 +176,13 @@ def analyse_area(area, client: AccessibilityCloudClient) -> AreaReport:
         point = Point(float(coords[0]), float(coords[1]), srid=4326)
         if not area.boundary.contains(point):
             continue
-        report.in_area += 1
         props = f.get("properties") or {}
+        key = _dedupe_key(props, point)
+        if key in seen:  # the same place listed twice (e.g. as a point and as an outline)
+            report.duplicates += 1
+            continue
+        seen.add(key)
+        report.in_area += 1
         wheel = _wheelchair(props)
         if wheel is None:
             continue
@@ -163,8 +201,7 @@ def analyse_area(area, client: AccessibilityCloudClient) -> AreaReport:
         else:
             report.fills_gap += 1
             outcome = f"fills a gap at {b.name}"
-        if len(report.examples) < 5 and outcome != "already known":
-            name = (props.get("name") or "")
-            name = name.get("en") or next(iter(name.values()), "") if isinstance(name, dict) else name
+        if len(report.examples) < 8 and outcome != "already known":
+            name = _place_name(props)
             report.examples.append(f"{name or '(no name)'} - {'accessible' if wheel else 'not accessible'} - {source} - {outcome}")
     return report

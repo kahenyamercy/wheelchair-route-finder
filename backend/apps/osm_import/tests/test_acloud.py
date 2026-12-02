@@ -67,14 +67,18 @@ def test_sorts_ratings_into_known_gap_and_new(cbd, make_building):
     page = {"features": [
         feat(c.x, c.y, original="node/1"),                       # already known
         feat(c.x + 0.0021, c.y, False, original="osm:way:55"),   # matched by OSM id, fills a gap
+        feat(c.x + 0.0021, c.y, False, original="way/55"),       # same OSM object listed again
         feat(c.x - 0.003, c.y, name="Brand new"),                # nothing nearby
+        feat(c.x + 0.0001, c.y, name="Big Mall"),                # next to "Known" but a different place
+        feat(c.x + 0.0021, c.y, False, original="node/55555", name="Gap"),  # no OSM match, but same name nearby
         feat(c.x, c.y + 0.003, wheel=None),                      # no rating: ignored
         feat(36.0, -1.0),                                        # outside the area
     ], "related": RELATED}
     client = AccessibilityCloudClient(token=TOKEN, session=FakeSession([page]))
     r = analyse_area(cbd, client)
-    assert (r.in_area, r.rated, r.already_known, r.fills_gap, r.new_place) == (4, 3, 1, 1, 1)
-    assert r.by_source["OpenStreetMap via Wheelmap"] == 3
+    assert (r.in_area, r.rated, r.already_known, r.fills_gap, r.new_place, r.duplicates) == (6, 5, 1, 2, 2, 1)
+    assert r.by_source["OpenStreetMap via Wheelmap"] == 5
+    assert any(e.startswith("Big Mall") and e.endswith("new place") for e in r.examples)
     assert r.licences == {"ODbL"}
     assert any("fills a gap at Gap" in e for e in r.examples)
     assert any(e.startswith("Brand new") for e in r.examples)
@@ -85,11 +89,20 @@ def test_sorts_ratings_into_known_gap_and_new(cbd, make_building):
 def test_pages_through_results(cbd, monkeypatch):
     monkeypatch.setattr(acloud, "PAGE_SIZE", 2)
     c = cbd.boundary.centroid
-    pages = [{"features": [feat(c.x, c.y), feat(c.x, c.y)]}, {"features": [feat(c.x, c.y)]}]
+    pages = [{"features": [feat(c.x, c.y, name="A"), feat(c.x, c.y, name="B")]}, {"features": [feat(c.x, c.y, name="C")]}]
     session = FakeSession(pages)
     r = analyse_area(cbd, AccessibilityCloudClient(token=TOKEN, session=session))
     assert r.rated == 3
     assert [p["skip"] for p in session.calls] == [0, 2]
+
+
+def test_partner_data_says_an_importer_would_add_value(cbd, settings, monkeypatch, capsys):
+    settings.ACCESSIBILITY_CLOUD_TOKEN = TOKEN
+    c = cbd.boundary.centroid
+    related = {"sources": {"src1": {"name": "City accessibility survey"}}, "licenses": {}}
+    monkeypatch.setattr(acloud.requests, "Session", lambda: FakeSession([{"features": [feat(c.x, c.y)], "related": related}]))
+    call_command("check_accessibility_cloud", area="nairobi-cbd")
+    assert "An importer would add value" in capsys.readouterr().out
 
 
 def test_rejected_token_never_echoes_it(cbd):
@@ -108,5 +121,5 @@ def test_command_reports_without_writing(cbd, settings, monkeypatch, capsys):
     call_command("check_accessibility_cloud", area="nairobi-cbd")
     out = capsys.readouterr().out
     assert "places we don't have at all: 1" in out
-    assert "would add value" in out and "Nothing was changed" in out
+    assert "Run `python manage.py import_osm" in out and "Nothing was changed" in out
     assert Building.objects.count() == before

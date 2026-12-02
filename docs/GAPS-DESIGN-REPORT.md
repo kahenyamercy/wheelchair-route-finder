@@ -52,3 +52,11 @@ python manage.py check_accessibility_cloud            # all areas
 python manage.py check_accessibility_cloud --area juja
 ```
 It needs `ACCESSIBILITY_CLOUD_TOKEN=` in `backend/.env` (server only, never committed). For each area it reports how many places accessibility.cloud rates, and splits them into: already known from OSM, would fill a gap on a place we have, or a place we don't have at all, with sources and licences. **It changes nothing in the database.** An importer is only worth building if the check finds new ratings.
+
+### First real run (2 Dec 2026) and what we changed
+The first run reported 10 "new" ratings in Nairobi CBD and Westlands. Looking closer:
+- **All came from "Wheelmap OSM Mirror" (ODbL)**: Wheelmap's copy of OpenStreetMap, with no extra partner data for Nairobi. Juja had none.
+- The CBD and Westlands OpenStreetMap imports had failed the day before (Overpass HTTP 502), so these ratings were simply not imported yet.
+- The first checker matched a rating to the *nearest* building, which was wrong (a rated mall was matched to a bank inside it) and counted places listed twice. It now matches only by OpenStreetMap ID or a similar name within 60 m, skips duplicates, and says when everything comes from OpenStreetMap.
+
+Conclusion so far: accessibility.cloud does not add data for these areas beyond OpenStreetMap. Re-run the OSM import, then the check; build an importer only if real non-OSM ratings remain.

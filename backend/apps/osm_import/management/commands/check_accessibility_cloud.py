@@ -26,6 +26,7 @@ class Command(BaseCommand):
         except AccessibilityCloudError as exc:
             raise CommandError(str(exc)) from None
         totals = {"rated": 0, "new": 0}
+        sources = set()
         for a in areas:
             self.stdout.write(f"\nChecking {a.name} on accessibility.cloud…")
             try:
@@ -39,6 +40,9 @@ class Command(BaseCommand):
             self.stdout.write(f"    already known from OpenStreetMap: {r.already_known}")
             self.stdout.write(f"    would fill a gap on a place we have: {r.fills_gap}")
             self.stdout.write(f"    places we don't have at all: {r.new_place}")
+            if r.duplicates:
+                self.stdout.write(f"    duplicates skipped: {r.duplicates}")
+            sources.update(r.by_source)
             for source, n in r.by_source.most_common():
                 self.stdout.write(f"    source: {source} ({n})")
             if r.licences:
@@ -48,7 +52,13 @@ class Command(BaseCommand):
             totals["rated"] += r.rated
             totals["new"] += r.fills_gap + r.new_place
         self.stdout.write("")
-        if totals["new"]:
+        osm_only = bool(sources) and all("osm" in s.lower() or "openstreetmap" in s.lower() for s in sources)
+        if totals["new"] and osm_only:
+            self.stdout.write(self.style.WARNING(
+                f"{totals['new']} rating(s) we don't have yet, but all come from Wheelmap's copy of OpenStreetMap. "
+                "Run `python manage.py import_osm --all` (or --area ...) first, then check again. "
+                "An importer is only needed for ratings that are still missing after that."))
+        elif totals["new"]:
             self.stdout.write(self.style.SUCCESS(
                 f"accessibility.cloud has {totals['new']} rating(s) we don't have yet. An importer would add value."))
         else:
